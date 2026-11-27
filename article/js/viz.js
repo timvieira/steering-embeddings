@@ -1229,7 +1229,7 @@ const lerp2 = (a, b, t) => [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])];
 
 // Everything the subspace animation draws, for word positions Q (3-vectors) and pairs
 // { from, to }: the pair differences moved to the centroid, the direction (top eigenvector
-// of sum_i d_i d_i^T, pointing along sum_i d_i), each word with its component along the
+// of sum_i z_i z_i^T, pointing along sum_i z_i), each word with its component along the
 // direction removed, and what is perpendicular to the direction: a line along u (in the
 // xy-plane) and the plane spanned by u and v. Throws where the direction's orientation or
 // the perpendicular line is undefined.
@@ -1264,7 +1264,7 @@ function subspaceScene(Q, pairs) {
  * Step-by-step walkthrough of finding a direction from word pairs and projecting it out:
  *   0  arrows from each pair's first word to its second;
  *   1  the differences d_i moved to start at the centroid;
- *   2  the direction (top eigenvector of sum_i d_i d_i^T);
+ *   2  the direction (top eigenvector of sum_i z_i z_i^T);
  *   3  each word's component along it (dashed), and what is perpendicular to it
  *      (a line in 2D, a plane in 3D);
  *   4  each word moved by minus that component, onto the line or plane.
@@ -1391,8 +1391,8 @@ class SubspaceAnimation {
     const km = (tex) => `$${tex}$`;
     const stepDescs = [
       `Each arrow connects a word pair — e.g. ${km('\\overrightarrow{\\text{woman}}')} to ${km('\\overrightarrow{\\text{man}}')}.`,
-      `Translate each pair’s difference vector ${km('\\mathbf{d}_i = \\overrightarrow{w}_i^+ - \\overrightarrow{w}_i^-')} to a common origin. They point in roughly the same direction.`,
-      `The top eigenvector of ${km('\\mathbf{C} = \\sum_{i=1}^{p} \\mathbf{d}_i\\,\\mathbf{d}_i^\\top')} gives the direction that best explains these differences.`,
+      `Translate each pair’s difference vector ${km('\\mathbf{z}_i = \\overrightarrow{w}_i^+ - \\overrightarrow{w}_i^-')} to a common origin. They point in roughly the same direction.`,
+      `The top eigenvector of ${km('\\mathbf{C} = \\sum_{i=1}^{p} \\mathbf{z}_i\\,\\mathbf{z}_i^\\top')} gives the direction that best explains these differences.`,
       `Each word’s component along the direction (its “gender component” ${km('\\overrightarrow{w}_{\\mathcal{B}}')}) is shown as a dashed line.`,
       `Project out: ${km('\\overrightarrow{w} - \\overrightarrow{w}_{\\mathcal{B}}')}`,
     ];
