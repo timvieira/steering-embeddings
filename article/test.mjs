@@ -762,7 +762,8 @@ async function testProseNumbers() {
   const bytes = name => +html.match(new RegExp(`data/glove-${name}\\.bin',\\s*label: '[^']*', bytes: (\\d+)`))[1];
   const prose = await page.evaluate(() => document.querySelector('.entry-content').innerText.replace(/\s+/g, ' '));
   for (const phrase of ['king scores 0.84 and queen 0.77', 'doctor itself (0.87)', 'nurse (0.77), ahead of physician (0.72)',
-    'shrinks from 0.17 to 0.05', 'the cosines between these three are 0.44 to 0.64', '99% fall below 0.31'])
+    'shrinks from 0.17 to 0.05', 'the cosines between these three are 0.44 to 0.64', '99% fall below 0.31',
+    'puts pregnancy, babies, mothers and women\'s names at one end, and defensive, tackle, NFL and men\'s names at the other'])
     test(`Prose states "${phrase}"`, prose.includes(phrase));
   for (const name of ['small', 'medium']) {
     const r = await page.evaluate(async (name, nbytes) => {
@@ -793,6 +794,23 @@ async function testProseNumbers() {
         afterMW: st.analogy('man', 'woman', 'doctor')[0], afterWM: st.analogy('woman', 'man', 'doctor')[0],
         kqBefore: emb.analogy('king', 'queen', 'doctor')[0], kqAfter: st.analogy('king', 'queen', 'doctor')[0],
         leadBefore: lead(emb), leadAfter: lead(st),
+        // The 25 words at each end of the top steering direction, among the 10K most common words.
+        ends: (() => {
+          const d = emb.dims, C = [...Array(d)].map(() => new Float64Array(d)), sum = new Float64Array(d);
+          for (const [a, b] of pairs) {
+            const u = emb.vec(a), v = emb.vec(b);
+            for (let i = 0; i < d; i++) { const x = u[i] - v[i]; sum[i] += x; for (let j = 0; j < d; j++) C[i][j] += x * (u[j] - v[j]); }
+          }
+          let dir = new Float64Array(d).fill(1 / Math.sqrt(d));
+          for (let it = 0; it < 500; it++) {  // power iteration: top eigenvector of the scatter matrix
+            const y = C.map(row => row.reduce((s, t, j) => s + t * dir[j], 0));
+            const n = Math.hypot(...y); dir = y.map(t => t / n);
+          }
+          if (dir.reduce((s, t, i) => s + t * sum[i], 0) < 0) dir = dir.map(t => -t);  // woman-ward
+          const sc = emb.words.slice(0, 10000).map(w => [w, emb.vec(w).reduce((s, t, i) => s + t * dir[i], 0)])
+            .sort((a, b) => b[1] - a[1]).map(x => x[0]);
+          return { woman: sc.slice(0, 25), man: sc.slice(-25) };
+        })(),
         // Cosines between the three gender differences, and the 99th percentile of the cosine
         // between differences of random word pairs (most frequent 20K words, 5000 seeded draws,
         // four distinct words per draw; 50K vocabulary only, since 10K has no 20K words).
@@ -825,6 +843,10 @@ async function testProseNumbers() {
     test(`${L}: king : queen :: doctor gives nurse before and after; lead over physician 0.17 then 0.05`,
       r.kqBefore === 'nurse' && r.kqAfter === 'nurse' && r.leadBefore === '0.17' && r.leadAfter === '0.05',
       `${r.kqBefore}/${r.kqAfter}, ${r.leadBefore} -> ${r.leadAfter}`);
+    const wEnd = ['pregnancy', 'babies', 'mothers'].filter(w => !r.ends.woman.includes(w));
+    const mEnd = ['defensive', 'tackle', 'nfl'].filter(w => !r.ends.man.includes(w));
+    test(`${L}: the top direction's ends hold pregnancy, babies, mothers / defensive, tackle, nfl`,
+      wEnd.length === 0 && mEnd.length === 0, `missing: ${[...wEnd, ...mEnd].join(', ') || 'none'}`);
     const [a1, a2, a3] = r.aligned.three.map(Number);
     test(`${L}: gender differences have cosines 0.44 to 0.64` + (name === 'small' ? '' : '; 99% of random word-pair differences fall below 0.31'),
       Math.min(a1, a2, a3) === 0.44 && Math.max(a1, a2, a3) === 0.64 && (name === 'small' || r.aligned.p99 < 0.31),
