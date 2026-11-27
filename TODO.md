@@ -654,6 +654,36 @@ scripts were in a session scratchpad, not the repo.
   the table doesn't sample, and woman/man only become identical at k = 10),
   and the eigenvalue bars already drawn next to each plot. Related to the
   2026-11-18 decision to keep k = 10 and not frame the limitation around k.
+  Note: those bars show MDS variance (1d/2d/3d), not the spectrum of C, which
+  the article never shows.
+  Check (2026-11-27, numpy reimplementation of steer()/analogy(), 50K words;
+  reproduces the article's nurse-over-physician lead of 0.17 at k = 0 and
+  0.05 at k = 10). No k un-genders doctor: king : queen :: doctor gives
+  nurse at every k from 0 to 10; the lead falls 0.17, 0.12 (k = 1), 0.10
+  (k = 3), then 0.05 from k = 7 on. Held out = the 11 GENDERED_WORDS pairs
+  that are not steering pairs. The share of their difference vectors
+  (squared length) inside the subspace: 0.30 at k = 1, 0.42 at k = 3, 0.47
+  at k = 10, so more than half of held-out gender lies outside it at every
+  k. Applied to doctor (male : female :: doctor), 10/11 held-out pairs give
+  nurse at k = 0 to 5, still 7/11 at k = 10. Spectrum of C: 1.94, 1.21,
+  0.69, then 0.22 and below, so the drop after 3 matches where the held-out
+  share levels off. Training pairs merge gradually, not only at k = 10: mean
+  cosine within a steering pair 0.77 (k = 0), 0.86 (k = 1), 0.96 (k = 3),
+  0.98 (k = 5), 1.00 (k = 10). Script was in the session scratchpad
+  (`k_sweep.py`), not the repo.
+  Parked (timv, 2026-11-27), with these suggestions on record:
+  (1) The animation shows k = 1 (one direction, and a 2D picture can show
+  no more), and its caption says "projecting that direction out", but every
+  result after it uses k = 10; nothing tells the reader. A caption sentence
+  would: "The animation removes one direction, the top eigenvector; the
+  steering below removes the top 10 at once, with the same projection."
+  (2) One Discussion sentence answers "what if you removed more
+  directions?": no k from 1 to 10 makes king : queen :: doctor stop giving
+  nurse. (3) No slider in the main text: every number there is for k = 10
+  (the 0.17 -> 0.05 lead, "this result is guaranteed", the analogy table,
+  the profession chart) and would need "at k = 10" or live updates. If
+  readers get a k setting, put it in the Explore section's plot definitions
+  (after the DSL parser rewrite).
 
 - [ ] Bootstrap the steering pairs to estimate how sensitive the subspace
   is to its data. (timv, 2026-11-19: parked, come back to it later.)
