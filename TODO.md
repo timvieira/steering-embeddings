@@ -557,6 +557,16 @@ scripts were in a session scratchpad, not the repo.
   the source. Check whether reusing it is fine, or redraw it.
 - [ ] No social-preview metadata (`og:title`, `og:image`) and no publication
   date on the page. Match whatever the blog does.
+  - Date done (2026-11-27): the header shows "Nov 27, 2026" above the byline,
+    with the blog's `<time datetime=... pubdate>` markup. Change it to the
+    launch date when the draft banner comes off.
+  - Closing block done (2026-11-27): "Questions & citation" footer copied from
+    the blog's `template.html` (origin/master; the local blog checkout at
+    `~/projects/blog/main` is behind and lacks it), with BibTeX key
+    `vieira2026steering` as `build.py` would generate it. Its styles come from
+    the live `/blog/css/blog.css`; under `blog dev` the footer is unstyled until
+    the local blog checkout is pulled.
+  - Social-preview metadata still open.
 - [ ] **Not yet reviewed:** most of `viz.js` (2.5K lines), including the
   subspace-animation math, the 2D→3D view search, and the steering-plot
   rendering. Also no desktop visual pass beyond the smoke tests, and no
