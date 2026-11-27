@@ -304,6 +304,13 @@
 
 <p>An important caveat: each plot below runs MDS on a small, hand-picked set of words&mdash;not the full 50,000-word vocabulary. The low-dimensional structure looks clean precisely because we are projecting a curated subset. Running MDS on the entire vocabulary would spread the variance across many more directions, and these tidy patterns would be harder to see. The structure is real&mdash;it exists in the full 100-dimensional space&mdash;but the clarity of these plots is partly a consequence of selecting words that share a common axis of variation.</p>
 
+<h3>Word families</h3>
+<p>Words from the same family mostly land near each other:</p>
+<div class="figure-row l-body-outset">
+  <div class="plot-container" id="plot-families"></div>
+  <div class="eigen-margin" id="eigen-families"></div>
+</div>
+
 <h3>Superlatives</h3>
 <p>Adjective forms trace out parallel paths:</p>
 <div class="figure-row l-body-outset">
@@ -1301,6 +1308,10 @@ function buildHero() {
 
 // ── DSL strings for each plot ──
 
+// One word per line: points only, no arrows.
+const DSL_FAMILIES = ['cat', 'dog', 'horse', 'cow', 'paris', 'london', 'berlin', 'tokyo',
+  'bread', 'cheese', 'rice', 'soup', 'guitar', 'piano', 'violin', 'drums'].join('\n');
+
 const DSL_SUPERLATIVES = `poor poorer poorest
 rich richer richest
 short shorter shortest
@@ -1394,6 +1405,7 @@ function buildVisualizations() {
   buildHero();
 
   // DSL-built plots
+  buildFromDSL(DSL_FAMILIES, 'plot-families', 'eigen-families');
   buildFromDSL(DSL_SUPERLATIVES, 'plot-superlatives', 'eigen-superlatives');
   buildFromDSL(DSL_DIGITS, 'plot-numbers-digits', 'eigen-numbers-digits');
   buildFromDSL(DSL_NUM_WORDS, 'plot-numbers-words', 'eigen-numbers-words');
