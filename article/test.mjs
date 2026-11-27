@@ -725,6 +725,8 @@ async function testExplorerSyntax() {
   r = await run('doctor nurse\n~ she-he');
   test("Explorer: a pair it can't read is reported and the plot left as it was",
     r.status.includes("can't read \"she-he\"") && r.words.join(',') === before, r.status.substring(0, 100));
+  r = await run('king queen');
+  test('Explorer: two words ask for a third instead of drawing NaN coordinates', r.status.includes('Need at least 3 words'), r.status);
   const help = await page.evaluate(() => [...document.querySelectorAll('h2')].find(h => h.textContent === 'Explore')
     ?.nextElementSibling?.nextElementSibling?.innerText || '');
   test('Explorer help lists ~ and = connect', help.includes('~ a - b, c - d') && help.includes('= connect'));

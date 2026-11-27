@@ -896,6 +896,11 @@ function buildFromDSL(dslText, plotEl, eigenEl, options = {}) {
     throw new Error(`Plot definition: ${parsed.errors.join('; ')}`);
   }
   if (options.onError) options.onError([]);
+  const tooFew = (k) => {
+    const msg = `A plot needs at least ${k} words in the vocabulary`;
+    if (options.onError) { options.onError([msg]); return null; }
+    throw new Error(`Plot definition: ${msg}`);
+  };
   const { displayGroups, steerPairs, analogies, directions, connectGroups } = parsed;
   const d = embToUse.dims;
 
@@ -974,6 +979,8 @@ function buildFromDSL(dslText, plotEl, eigenEl, options = {}) {
     const validPairs = steerPairs.filter(([a, b]) => embToUse.has(a) && embToUse.has(b));
     if (validPairs.length === 0) return null;
 
+    // MDS of fewer than 4 points (original and steered) has no 3D layout: say so, don't draw NaNs.
+    if (allDisplayWords.length < 2) return tooFew(2);
     const explorerSteered = embToUse.steer(validPairs, Math.min(10, validPairs.length));
     const n = allDisplayWords.length;
     const nn = 2 * n;
@@ -1030,7 +1037,8 @@ function buildFromDSL(dslText, plotEl, eigenEl, options = {}) {
   }
 
   // ── Non-steering path: EmbeddingViz with directions and/or analogies ──
-  if (allDisplayWords.length === 0) return null;
+  // MDS of fewer than 3 words has no 3D layout (NaN coordinates): say so instead of drawing.
+  if (allDisplayWords.length < 3) return tooFew(3);
 
   // Compute direction vectors and anchor points
   const anchors = [];  // { negVec, posVec, negLabel, posLabel }
@@ -1593,9 +1601,11 @@ function setupExplorer() {
       else missing.push(w);
     }
 
-    if (allWords.length < 2) {
+    // MDS needs 3 words for a 3D layout (2 with steering, which plots each word twice).
+    const minWords = parsed.steerPairs.length > 0 && parsed.analogies.length === 0 ? 2 : 3;
+    if (allWords.length < minWords) {
       noteMissing(document.getElementById('plot-explorer'), []);
-      status.innerHTML = `<span class="error">Need at least 2 words in vocabulary.</span>`;
+      status.innerHTML = `<span class="error">Need at least ${minWords} words in the vocabulary.</span>`;
       if (missing.length > 0) status.innerHTML += ` Not found: ${missing.join(', ')}`;
       return;
     }

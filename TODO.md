@@ -49,15 +49,9 @@ scripts were in a session scratchpad, not the repo.
 
 ### Smaller items
 
-- [ ] **NaN coordinates hidden for 1-2 word plots** (from the review). With
-  2 words MDS's 3D z is NaN, and `spinFitZoom`'s `|| 1` turns it into a
-  zoom of 1 (3D isn't reachable then). With 1 word (edit box), `_layouts`'
-  and `_geometry`'s `|| 1` hide a NaN y and the dot is drawn at cy = NaN,
-  i.e. invisibly. Not reachable from the article's own plots. Proposal:
-  require at least 3 words per plot and say so, or fail with an error.
-  Also `along === 0` in `subspaceScene` is an exact comparison; a value
-  near 0 would orient the arrow arbitrarily (doesn't happen on the
-  article's words).
+- [ ] `along === 0` in `subspaceScene` is an exact comparison; a value
+  near 0 would orient the direction arrow arbitrarily (doesn't happen on
+  the article's words). From the viz.js review, 2026-11-27.
 - [ ] The "far more aligned than random" claim (`index.html:308`) holds:
   woman−man vs she−he 0.64, woman−man vs queen−king 0.44, she−he vs
   queen−king 0.58. Random word-pair differences (top 20K words, 5000 draws):
