@@ -573,9 +573,11 @@ scripts were in a session scratchpad, not the repo.
     checked by a test"): it would be false here. The tests check rendering and
     interaction, not the numbers in the prose (e.g. 0.87/0.77/0.72 and the
     0.17 -> 0.05 lead in "Steering in Action"). Open for timv: add a test that
-    checks those numbers so the sentence can go in; and whether "The ideas ...
-    are mine" reads right next to the Acknowledgments (the article grew out of
-    a homework co-written with David Mueller).
+    checks those numbers so the sentence can go in.
+  - Reworded (2026-11-27, timv's pick): "The ideas, the framing, and the final
+    editorial decisions are mine" -> "The framing and the final editorial
+    decisions are mine." The method is Bolukbasi et al.'s and the article grew
+    out of a homework co-written with David Mueller, so "the ideas" overclaimed.
   - Social-preview metadata still open.
 - [ ] **Not yet reviewed:** most of `viz.js` (2.5K lines), including the
   subspace-animation math, the 2D→3D view search, and the steering-plot
