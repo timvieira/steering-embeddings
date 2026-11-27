@@ -15,3 +15,5 @@ vecs.npz
 article/data/glove-large.bin
 article/css/blog.css
 .claude/
+# Reference PDFs: kept locally and in the central store (~/papers/store), not in git
+references/
