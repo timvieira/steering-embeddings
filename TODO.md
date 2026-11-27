@@ -52,10 +52,6 @@ scripts were in a session scratchpad, not the repo.
 - [ ] `along === 0` in `subspaceScene` is an exact comparison; a value
   near 0 would orient the direction arrow arbitrarily (doesn't happen on
   the article's words). From the viz.js review, 2026-11-27.
-- [ ] The "far more aligned than random" claim (`index.html:308`) holds:
-  woman−man vs she−he 0.64, woman−man vs queen−king 0.44, she−he vs
-  queen−king 0.58. Random word-pair differences (top 20K words, 5000 draws):
-  mean 0.00, 99th percentile 0.31. Consider putting these numbers in the text.
 
 ## Questions:
 

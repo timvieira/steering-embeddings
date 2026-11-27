@@ -774,7 +774,7 @@ async function testProseNumbers() {
   const bytes = name => +html.match(new RegExp(`data/glove-${name}\\.bin',\\s*label: '[^']*', bytes: (\\d+)`))[1];
   const prose = await page.evaluate(() => document.querySelector('.entry-content').innerText.replace(/\s+/g, ' '));
   for (const phrase of ['king scores 0.84 and queen 0.77', 'doctor itself (0.87)', 'nurse (0.77), ahead of physician (0.72)',
-    'shrinks from 0.17 to 0.05'])
+    'shrinks from 0.17 to 0.05', 'the cosines between these three are 0.44 to 0.64', '99% fall below 0.31'])
     test(`Prose states "${phrase}"`, prose.includes(phrase));
   for (const name of ['small', 'medium']) {
     const r = await page.evaluate(async (name, nbytes) => {
@@ -807,6 +807,24 @@ async function testProseNumbers() {
         kqBefore: emb.analogy('king', 'queen', 'doctor')[0], kqAfter: st.analogy('king', 'queen', 'doctor')[0],
         leadBefore: lead(emb), leadAfter: lead(st),
         tableIsNN: occ.filter(w => st.analogy('man', 'woman', w)[0] !== st.mostSimilar(st.vec(w), 1, new Set([w]))[0]),
+        // Cosines between the three gender differences, and the 99th percentile of the cosine
+        // between differences of random word pairs (most frequent 20K words, 5000 seeded draws,
+        // four distinct words per draw; 50K vocabulary only, since 10K has no 20K words).
+        aligned: (() => {
+          const diff = (a, b) => { const u = emb.vec(a), v = emb.vec(b); return u.map((x, i) => x - v[i]); };
+          const c = (u, v) => { let s = 0, a = 0, b = 0; for (let i = 0; i < u.length; i++) { s += u[i] * v[i]; a += u[i] * u[i]; b += v[i] * v[i]; } return s / Math.sqrt(a * b); };
+          const wm = diff('woman', 'man'), sh = diff('she', 'he'), qk = diff('queen', 'king');
+          let seed = 12345;
+          const rand = () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+          const cs = [];
+          while (cs.length < 5000) {
+            const ws = [0, 1, 2, 3].map(() => emb.words[Math.floor(rand() * Math.min(20000, emb.words.length))]);
+            if (new Set(ws).size < 4) continue;
+            cs.push(c(diff(ws[0], ws[1]), diff(ws[2], ws[3])));
+          }
+          cs.sort((a, b) => a - b);
+          return { three: [c(wm, sh), c(wm, qk), c(sh, qk)].map(x => x.toFixed(2)), p99: cs[Math.floor(0.99 * cs.length)] };
+        })(),
       };
     }, name, bytes(name));
     const L = name === 'small' ? '10K' : '50K';
@@ -822,6 +840,10 @@ async function testProseNumbers() {
       r.kqBefore === 'nurse' && r.kqAfter === 'nurse' && r.leadBefore === '0.17' && r.leadAfter === '0.05',
       `${r.kqBefore}/${r.kqAfter}, ${r.leadBefore} -> ${r.leadAfter}`);
     test(`${L}: the table's "after" column is each occupation's nearest neighbor`, r.tableIsNN.length === 0, r.tableIsNN.join(', '));
+    const [a1, a2, a3] = r.aligned.three.map(Number);
+    test(`${L}: gender differences have cosines 0.44 to 0.64` + (name === 'small' ? '' : '; 99% of random word-pair differences fall below 0.31'),
+      Math.min(a1, a2, a3) === 0.44 && Math.max(a1, a2, a3) === 0.64 && (name === 'small' || r.aligned.p99 < 0.31),
+      `${r.aligned.three.join(', ')}; random 99th percentile ${r.aligned.p99.toFixed(3)}`);
   }
 }
 
