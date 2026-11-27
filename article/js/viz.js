@@ -276,11 +276,34 @@ class DimView {
  * Compute MDS for a set of words at dimensions 1, 2, and 3.
  * Returns { coords1, coords2, coords3, eigenvalues, varianceExplained }
  */
-function computeAllMDS(emb, words) {
-  const { matrix, n } = emb.distanceMatrix(words);
+function computeAllMDS(emb, words, fitCount = words.length) {
+  const fit = words.slice(0, fitCount);
+  const { matrix, n } = emb.distanceMatrix(fit);
   const r1 = mds(matrix, n, 1);
   const r2 = mds(matrix, n, 2);
   const r3 = mds(matrix, n, 3);
+  if (fitCount < words.length) {
+    // Fit on the first fitCount points only, then place the rest on the same axes. Classical
+    // MDS on Euclidean distances is PCA of the centered vectors, so point y sits at
+    // (y - mean) . v_k with v_k = sum_i (x_i - mean) X_ik / lambda_k (lambda_k = sum_i X_ik^2).
+    const d = emb.dims, X = fit.map(w => emb.vec(w));
+    const mean = new Float64Array(d);
+    for (const x of X) for (let j = 0; j < d; j++) mean[j] += x[j] / n;
+    const dots = y => X.map(x => { let s = 0; for (let j = 0; j < d; j++) s += (y[j] - mean[j]) * (x[j] - mean[j]); return s; });
+    for (const r of [r1, r2, r3]) {
+      const K = r.coords[0].length;
+      const lam = [...Array(K).keys()].map(k => r.coords.reduce((s, c) => s + c[k] * c[k], 0));
+      const flat = lam.map((l, k) => k + 1).filter(k => !(lam[k - 1] > 1e-12 * lam[0]));
+      if (flat.length && words.length > fitCount)
+        console.warn(`computeAllMDS: the ${n} fitted points have no spread along axis ${flat.join(', ')}; ` +
+          `the other ${words.length - fitCount} points are put at 0 there`);
+      for (const w of words.slice(fitCount)) {
+        const g = dots(emb.vec(w));
+        // An axis with no spread among the fitted points (lambda ~ 0) has no direction: put the point at 0 there.
+        r.coords.push(lam.map((l, k) => l > 1e-12 * lam[0] ? r.coords.slice(0, n).reduce((s, c, i) => s + c[k] * g[i], 0) / l : 0));
+      }
+    }
+  }
   // All eigenvalues from the full SVD (r3 has all of them)
   const allEig = r3.eigenvalues;
   const eigSum = allEig.reduce((a, b) => a + Math.max(0, b), 0);
@@ -413,7 +436,7 @@ class EmbeddingViz {
     this.dims = config.initialDims || 2;
 
     // Compute MDS at all dimensions
-    this.mdsData = computeAllMDS(this.emb, this.words);
+    this.mdsData = computeAllMDS(this.emb, this.words, config.fitCount ?? this.words.length);
 
     // Build cross-group connections if requested
     if (this.connectGroups && this.groups.length > 1) {

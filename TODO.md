@@ -21,6 +21,10 @@ yet. Smoke tests: 35/35 passed then (39/39 as of 2026-11-18).
   analogy plots in a 2D slice through the query, c and the top answer, which
   keeps those three distances exact. Recommendation (pending timv): slice +
   labels.
+  - [x] Labels done (2026-11-27, timv: "sure"; b97933f): each analogy plot
+    labels the three plotted words most similar to the query with their
+    100-D cosine (king 0.84, queen 0.77, monarch 0.68; doctor 0.87, nurse
+    0.77, physician 0.72). The slice layout was not done.
 
 - [ ] **k = 10 with 10 steering pairs truncates nothing.** `index.html:495`
   calls `emb.steer(GENDER_PAIRS, 10)` with 10 pairs, so the whole span of
@@ -79,7 +83,7 @@ yet. Smoke tests: 35/35 passed then (39/39 as of 2026-11-18).
       each pair end up as the same vector."). The `:324` paragraph is
       unchanged.
 
-- [ ] **Arrow anchors and analogy query points are part of the MDS input.**
+- [x] **Arrow anchors and analogy query points are part of the MDS input.**
   `buildFromDSL` (`index.html:845`) adds two synthetic anchor points per
   direction arrow, plus the analogy query point, to the word list before MDS.
   The text says each plot is "MDS on a small, hand-picked set of words".
@@ -89,6 +93,16 @@ yet. Smoke tests: 35/35 passed then (39/39 as of 2026-11-18).
   - gender pairs: 0.44 → 0.52; 38.6% → 38.3%
   Options: fit MDS on the words only and place the arrow afterwards, or
   disclose it in the text.
+  - Done (2026-11-27, timv: "ok switch", after a side-by-side of all 10
+    affected plots): MDS is fit on the words only (`computeAllMDS(emb,
+    words, fitCount)`); arrow ends and query points are projected onto the
+    same axes, which is exact since classical MDS on Euclidean distances is
+    PCA. Plots look nearly the same; the king analogy comes out mirrored.
+    2D % now: superlatives 31.3, digits 80.7 (was 86.5), number words 85.1,
+    linked 87.4, gender 38.6, size 36.4, king 40.5, doctor 42.0 / 48.2.
+    If the fitted words have no spread along an axis (fewer than 4 words in
+    3D, e.g. a tiny explorer plot), projected points are put at 0 on that
+    axis, with a console warning; never on the article's plots.
 
 ### For after launch: does the gender direction generalize? (2026-11-18)
 

@@ -1159,6 +1159,9 @@ function buildFromDSL(dslText, plotEl, eigenEl, options = {}) {
     hiddenPoints,
     queryPoints,
     labelNotes,
+    // MDS is fit on the words only; arrow ends and query points are projected onto the same
+    // axes afterwards, so they don't change the layout (timv, 2026-11-27).
+    fitCount: allDisplayWords.length,
     connectGroups,
   });
 
