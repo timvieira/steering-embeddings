@@ -402,7 +402,7 @@
 
 <p>This removes each word's component along the chosen subspace while preserving everything else. The renormalization step is not inherent to the projection&mdash;it is a consequence of working with unit-length vectors. Since we measure similarity by cosine similarity (i.e., dot products between unit vectors), we renormalize after projection to stay on the unit sphere.</p>
 
-<p>The animation below walks through the full pipeline: starting from gendered word pairs, translating their difference vectors to a common origin to reveal a shared direction, then projecting that direction out. A caveat: the animation performs the projection in the 2D space you see on screen, not in the original 100-dimensional space. If the embeddings really were two-dimensional, the animation would be exact. In 100 dimensions, the direction, the projection, and the renormalization all happen in a space we cannot visualize directly&mdash;MDS gives us a faithful summary of distances, but not of directions.</p>
+<p>The animation below walks through the full pipeline: starting from gendered word pairs, translating their difference vectors to a common origin to reveal a shared direction, then projecting that direction out. A caveat: the animation runs in the 2D or 3D layout you see, not in the original 100 dimensions, and it shows the projection without the renormalization. In 100 dimensions, the direction, the projection, and the renormalization all happen in a space we cannot visualize directly&mdash;MDS gives us a faithful summary of distances, but not of directions.</p>
 
 <div class="figure-row l-body-outset">
   <div class="plot-container" id="plot-subspace-anim"></div>

@@ -97,21 +97,6 @@ scripts were in a session scratchpad, not the repo.
   steering, 14 `GENDERED_WORDS` for the arrow plot, the first 8 of those for
   the animation, and 3 in the prose example. Unify them or explain why they
   differ.
-- [ ] **The subspace animation doesn't renormalize, but the text implies it
-  would be exact in 2D.** Found in the viz.js review (2026-11-27). The
-  caveat says "If the embeddings really were two-dimensional, the animation
-  would be exact" and that "the direction, the projection, and the
-  renormalization" happen out of view. The animation projects onto the line
-  through the centroid and never renormalizes. With real 2D unit vectors the
-  article's equation sends every word to one of two antipodal points; the
-  animation spreads them along a line (pairwise distances differ by up to
-  1.79; they match projection without renormalization to 4e-8). Step 5's
-  caption, $\overrightarrow{w}_{\text{steered}} = \overrightarrow{w} -
-  \overrightarrow{w}_{\mathcal{B}}$, also redefines $w_{\text{steered}}$
-  without the normalization. The caveat says "the 2D space you see on
-  screen", but the animation also runs in 3D. Possible fix (needs timv):
-  say the animation shows the projection only, and caption step 5
-  $\overrightarrow{w} - \overrightarrow{w}_{\mathcal{B}}$.
 - [ ] **Disclosure: eigenvalue bars have a 4 px minimum height**
   (`createEigenSelector`, `minBarH = 4`; from the review). It fires: in the
   digits plot $\lambda_2$ and $\lambda_3$ (2.8 and 1.7 px) both draw at 4 px
