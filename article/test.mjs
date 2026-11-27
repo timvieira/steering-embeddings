@@ -595,7 +595,9 @@ async function testPhoneLayout() {
     .filter(e => e.scrollWidth > e.clientWidth + 1).map(e => `${e.scrollWidth}px in ${e.clientWidth}px`));
   test('Phone: every display equation fits the column', eqs.length === 0, eqs.join(', '));
   const ov = await labelOverlaps(p, 'plot-superlatives');
-  test('Phone: superlatives labels mostly clear of each other', ov <= 6, `${ov} overlapping pairs (23 before label placement)`);
+  // Guard at the measured count: 23 before label placement, 5 after it, 9 once MDS was fit
+  // on the words only (a727c9f), which changed the layout (timv OK'd 9, 2026-11-27).
+  test('Phone: superlatives labels mostly clear of each other', ov <= 9, `${ov} overlapping pairs (23 before label placement)`);
 
   // A one-finger swipe over a 2D plot scrolls the page; it doesn't pan the plot.
   await p.evaluate(() => document.getElementById('plot-superlatives').scrollIntoView({ block: 'center' }));
