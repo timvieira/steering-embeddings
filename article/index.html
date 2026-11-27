@@ -391,7 +391,7 @@
 
 <h2>Steering by Subspace Projection</h2>
 
-<p>Once we have a subspace, we can <b>steer</b> the embeddings by projecting it out. (This operation is called "debiasing" in <a href="https://proceedings.neurips.cc/paper/2016/hash/a486cd07e4ac3d270571622f4f316ec5-Abstract.html">Bolukbasi et al., 2016</a>; we use "steering" to emphasize that the same technique applies to any subspace, not just bias-related ones.)</p>
+<p>Once we have a subspace, we can <b>steer</b> the embeddings by projecting it out. <a href="https://proceedings.neurips.cc/paper/2016/hash/a486cd07e4ac3d270571622f4f316ec5-Abstract.html">Bolukbasi et al. (2016)</a> call a related operation "debiasing". Theirs differs from ours: they remove the subspace only from words that should be gender-neutral, such as occupations, and keep pairs like grandmother/grandfather apart. We remove it from every word, so woman and man, whose difference lies in the subspace, become identical. We say "steering" because the same operation applies to any subspace, not only to bias.</p>
 
 <p>The idea is simple: to remove a concept, subtract each word's projection onto that subspace and renormalize.</p>
 
