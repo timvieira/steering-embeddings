@@ -96,13 +96,11 @@ async function testMathRendering() {
       .map(e => e.getAttribute('data-mjx-error') || e.textContent).slice(0, 3),
     katex: document.querySelectorAll('.katex').length,
     anim: document.querySelectorAll('#plot-subspace-anim .anim-desc mjx-container').length,
-    table: document.querySelectorAll('#analogy-table mjx-container').length,
   }));
   test('MathJax equations rendered', r.count >= 20, `got ${r.count}`);
   test('No MathJax errors', r.errors.length === 0, r.errors.join(' | '));
   test('No KaTeX left', r.katex === 0, `${r.katex} .katex elements`);
-  test('Math typeset in the animation step text and the table header', r.anim >= 5 && r.table === 1,
-    `${r.anim} in the step text, ${r.table} in the table`);
+  test('Math typeset in the animation step text', r.anim >= 5, `${r.anim} in the step text`);
 
   // TeX delimiters left in the visible text mean math that wasn't typeset.
   const raw = await page.evaluate(() =>
@@ -674,16 +672,6 @@ async function testFrontMatter() {
   test('Link-preview metadata present', r.og === 'Steering Word Embeddings', `og:title ${r.og}`);
 }
 
-async function testOccupations() {
-  const r = await page.evaluate(() => ({
-    bars: [...document.querySelectorAll('#profession-ranking text')].map(t => t.textContent),
-    plot: [...document.querySelectorAll('#plot-profession-steer text.word-label')].map(t => t.textContent),
-  }));
-  const non = ['wife', 'husband', 'mother', 'father'].filter(w => r.bars.includes(w) || r.plot.includes(w));
-  test('Occupation chart and plot hold only occupations', non.length === 0 && r.bars.length >= 20,
-    non.length ? `found ${non.join(', ')}` : `${r.bars.length} bars`);
-}
-
 async function testDoctorAfterDefinition() {
   // The edit box shows what the plot does, steering line included; the plot highlights
   // the analogy's words and its answer, physician.
@@ -794,7 +782,6 @@ async function testProseNumbers() {
       const lead = E => { const v = q(E, 'king', 'queen', 'doctor'); return f(cos(E, v, 'nurse') - cos(E, v, 'physician')); };
       let same = 0; const wv = st.vec('woman'), mv = st.vec('man');
       for (let i = 0; i < st.dims; i++) same = Math.max(same, Math.abs(wv[i] - mv[i]));
-      const occ = ['doctor','programmer','boss','scientist','nurse','teacher','homemaker','assistant'];
       return {
         kingTop: emb.mostSimilar(qk, 2).join(','), kingScores: [f(cos(emb, qk, 'king')), f(cos(emb, qk, 'queen'))].join(','),
         kingAnswer: emb.analogy('man', 'woman', 'king')[0],
@@ -806,7 +793,6 @@ async function testProseNumbers() {
         afterMW: st.analogy('man', 'woman', 'doctor')[0], afterWM: st.analogy('woman', 'man', 'doctor')[0],
         kqBefore: emb.analogy('king', 'queen', 'doctor')[0], kqAfter: st.analogy('king', 'queen', 'doctor')[0],
         leadBefore: lead(emb), leadAfter: lead(st),
-        tableIsNN: occ.filter(w => st.analogy('man', 'woman', w)[0] !== st.mostSimilar(st.vec(w), 1, new Set([w]))[0]),
         // Cosines between the three gender differences, and the 99th percentile of the cosine
         // between differences of random word pairs (most frequent 20K words, 5000 seeded draws,
         // four distinct words per draw; 50K vocabulary only, since 10K has no 20K words).
@@ -839,7 +825,6 @@ async function testProseNumbers() {
     test(`${L}: king : queen :: doctor gives nurse before and after; lead over physician 0.17 then 0.05`,
       r.kqBefore === 'nurse' && r.kqAfter === 'nurse' && r.leadBefore === '0.17' && r.leadAfter === '0.05',
       `${r.kqBefore}/${r.kqAfter}, ${r.leadBefore} -> ${r.leadAfter}`);
-    test(`${L}: the table's "after" column is each occupation's nearest neighbor`, r.tableIsNN.length === 0, r.tableIsNN.join(', '));
     const [a1, a2, a3] = r.aligned.three.map(Number);
     test(`${L}: gender differences have cosines 0.44 to 0.64` + (name === 'small' ? '' : '; 99% of random word-pair differences fall below 0.31'),
       Math.min(a1, a2, a3) === 0.44 && Math.max(a1, a2, a3) === 0.64 && (name === 'small' || r.aligned.p99 < 0.31),
@@ -893,7 +878,6 @@ await testMathRendering();
 await testAnalogyInput();
 await testSteeringAnimation();
 await testFrontMatter();
-await testOccupations();
 await testDoctorAfterDefinition();
 await testDimensionTransitionAnimation();
 await testQueryMarker3D();

@@ -15,7 +15,7 @@
 <link rel="icon" href="/blog/favicon.png">
 <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400..800;1,400..800&display=swap" rel="stylesheet">
 <!-- MathJax 3 (SVG output). $...$ inline, $$...$$ display. Math added to the page later
-     (the occupation table, the animation's step text) is typeset with window.typesetMath. -->
+     (the animation's step text) is typeset with window.typesetMath. -->
 <script>
   (function () {
     var ready;
@@ -113,16 +113,12 @@
   #loading-text { color: #999; }
   /* Placeholders while the vectors load (body.vectors-loading), or after they failed to */
   body.vectors-loading .plot-container:empty:not(#plot-analogy-custom)::before,
-  body.vectors-loading #hero-viz:empty::before,
-  body.vectors-loading #analogy-table:empty::before,
-  body.vectors-loading #profession-ranking:empty::before {
+  body.vectors-loading #hero-viz:empty::before {
     content: 'Loading word vectors\2026'; display: flex; align-items: center; justify-content: center;
     aspect-ratio: 2; color: #bbb; font-size: 13px; background: rgba(0,0,0,0.025); border-radius: 4px;
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   }
   body.vectors-loading #hero-viz:empty::before { aspect-ratio: 1.6; }
-  body.vectors-loading #analogy-table:empty::before { aspect-ratio: auto; height: 240px; }
-  body.vectors-loading #profession-ranking:empty::before { aspect-ratio: auto; height: 150px; }
   body.vectors-failed .plot-container:empty:not(#plot-analogy-custom)::before,
   body.vectors-failed #hero-viz:empty::before {
     content: 'The word vectors did not load (see the message at the bottom of the window).';
@@ -150,10 +146,6 @@
   figcaption { font-size: 0.8em; color: #999; margin-top: 0.5em; }
   .analogy-input, .analogy-result { box-sizing: border-box; }
 
-  #analogy-table table { border-collapse: collapse; font-size: 14px; width: 100%; max-width: 560px; }
-  #analogy-table th, #analogy-table td { padding: 4px 10px; text-align: left; border-bottom: 1px solid #eee; }
-  #analogy-table th { font-weight: 600; color: #555; font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px; }
-  #analogy-table td.changed { color: #5e8c61; }
 
 
   /* DSL edit button */
@@ -433,19 +425,6 @@
 </div>
 
 <p>A fairer test uses a pair that steering never saw. There, gender survives: king : queen :: doctor still yields "nurse," though its lead over physician shrinks from 0.17 to 0.05.</p>
-
-<p>The table below runs man : woman :: <em>occupation</em> across several professions, before and after steering. For the same reason, the "after" column is just each occupation's nearest neighbor:</p>
-
-<div id="analogy-table" style="margin-bottom: 1.5em;"></div>
-
-<h3>Which Words Changed Most?</h3>
-<p>The plot below shows each occupation after steering, with faded dots at the original positions:</p>
-<div class="figure-row l-body-outset">
-  <div class="plot-container" id="plot-profession-steer"></div>
-  <div class="eigen-margin" id="eigen-profession-steer"></div>
-</div>
-<p>The bar chart ranks occupations by how far their embedding moved when the gender subspace was removed&mdash;measured as $\|\overrightarrow{w}_{\text{steered}} - \overrightarrow{w}\|$, the Euclidean distance between the original and steered vectors. Words with large shifts had a large component in the gender subspace; words with small shifts were already mostly orthogonal to it.</p>
-<div id="profession-ranking"></div>
 
 <h2>Discussion</h2>
 
@@ -1406,8 +1385,6 @@ female male
 feminine masculine
 ${STEER_LINE}`;
 
-const DSL_PROFESSION_STEER = `${PROFESSIONS.join('\n')}
-${STEER_LINE}`;
 
 
 function buildVisualizations() {
@@ -1449,89 +1426,6 @@ function buildVisualizations() {
   buildFromDSL(DSL_GENDERED_STEER, 'plot-gendered-steer', 'eigen-gendered-steer');
   buildFromDSL(DSL_DOCTOR_BEFORE, 'plot-doctor-before', 'eigen-doctor-before');
   buildFromDSL(DSL_DOCTOR_AFTER, 'plot-doctor-after', 'eigen-doctor-after');
-
-  // Occupation analogy table (keep as-is — HTML table, not a plot)
-  const analogyOccupations = ['doctor','programmer','boss','scientist','nurse','teacher','homemaker','assistant'];
-  const tableEl = document.getElementById('analogy-table');
-  noteMissing(tableEl, analogyOccupations.filter(w => !emb.has(w)), 'table');
-  if (tableEl) {
-    const rows = analogyOccupations
-      .filter(w => emb.has(w) && steered.has(w))
-      .map(w => {
-        const before = emb.analogy('man', 'woman', w, 1)[0];
-        const after = steered.analogy('man', 'woman', w, 1)[0];
-        return { word: w, before, after, changed: before !== after };
-      });
-    let html = '<table><thead><tr><th rowspan="2">Occupation</th><th colspan="2" style="text-align: center; border-bottom: none;">man : woman :: $X$ : ?</th></tr><tr><th>before</th><th>after steering</th></tr></thead><tbody>';
-    for (const r of rows) {
-      const cls = r.changed ? ' class="changed"' : '';
-      html += `<tr><td>${r.word}</td><td>${r.before}</td><td${cls}>${r.after}</td></tr>`;
-    }
-    html += '</tbody></table>';
-    tableEl.innerHTML = html;
-    typesetMath(tableEl);
-  }
-
-  // Profession steering plot (DSL)
-  buildFromDSL(DSL_PROFESSION_STEER, 'plot-profession-steer', 'eigen-profession-steer');
-
-  // Profession ranking bar chart (keep as-is)
-  const rankEl = document.getElementById('profession-ranking');
-  noteMissing(rankEl, PROFESSIONS.filter(w => !emb.has(w)), 'chart');
-  const profs = PROFESSIONS.filter(w => emb.has(w) && steered.has(w));
-  const ranked = profs.map(w => {
-    const v1 = emb.vec(w), v2 = steered.vec(w);
-    let diff = 0;
-    for (let i = 0; i < emb.dims; i++) diff += (v1[i] - v2[i]) ** 2;
-    return { word: w, shift: Math.sqrt(diff) };
-  }).sort((a, b) => b.shift - a.shift);
-
-  rankEl.innerHTML = '';
-  rankEl.style.textAlign = 'center';
-  const maxShift = ranked[0]?.shift || 1;
-  // Bar width fits the container (22px on desktop, narrower on phones).
-  const availW = rankEl.clientWidth || 600;
-  const barColW = Math.max(10, Math.min(22, Math.floor((availW - 20) / ranked.length)));
-  // Narrow bars: vertical labels, so neighbors don't overlap or run off the left edge.
-  const labelAngle = barColW >= 18 ? -45 : -90;
-  const barMargin = { left: 10, right: 10, top: 5, bottom: 70 };
-  const chartW = ranked.length * barColW + barMargin.left + barMargin.right;
-  const chartH = 150;
-  const innerW = chartW - barMargin.left - barMargin.right;
-  const innerH = chartH - barMargin.top - barMargin.bottom;
-  const barYScale = d3.scaleLinear().domain([0, maxShift]).range([0, innerH]);
-
-  const barSvg = d3.select(rankEl).append('svg')
-    .attr('width', chartW).attr('height', chartH)
-    .style('overflow', 'visible');
-  const barG = barSvg.append('g')
-    .attr('transform', `translate(${barMargin.left},${barMargin.top})`);
-
-  const barRects = barG.selectAll('rect').data(ranked).enter().append('rect')
-    .attr('x', (d, i) => i * barColW)
-    .attr('y', d => innerH - barYScale(d.shift))
-    .attr('width', barColW - 3)
-    .attr('height', d => barYScale(d.shift))
-    .attr('fill', '#4a6a8a')
-    .attr('rx', 1)
-    .attr('opacity', 0.6);
-
-  barRects.append('title')
-    .text(d => `${d.word}: ${d.shift.toFixed(3)}`);
-
-  barG.selectAll('text.label').data(ranked).enter().append('text')
-    .attr('class', 'label')
-    .attr('x', (d, i) => i * barColW + (barColW - 3) / 2)
-    .attr('y', innerH + 6)
-    .attr('text-anchor', 'end')
-    .attr('font-size', '10px')
-    .attr('fill', '#555')
-    .attr('dy', labelAngle === -90 ? '0.35em' : null)
-    .attr('transform', (d, i) => {
-      const x = i * barColW + (barColW - 3) / 2;
-      return `rotate(${labelAngle}, ${x}, ${innerH + 6})`;
-    })
-    .text(d => d.word);
 
   setupAnalogyInput();
   setupExplorer();

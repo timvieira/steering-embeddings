@@ -27,10 +27,6 @@ scripts were in a session scratchpad, not the repo.
   −0.42, and the most-male-side words are sports terms (defensive, tackle,
   nfl). female/male has no component on it. Matches Wang et al. (2020).
 
-- [ ] **The occupation table is mostly near-ties.** Most answers are plurals
-  or near-synonyms (bosses, programmers, researcher, student) that win by
-  0.01–0.05. Only doctor → nurse and homemaker → housewife are clearly
-  gendered.
 - [ ] **More pairs help; the leftover is linear.** Adding 45 gendered pairs
   (55 total; 5 more were dropped as missing from 50K: policewoman/policeman,
   lass/lad, landlady/landlord, womanhood/manhood, gals/guys), k = 1: cos with
@@ -166,17 +162,6 @@ scripts were in a session scratchpad, not the repo.
   - **iframe** — Perplexity blocks framing (X-Frame-Options).
   - Could revisit if we ever add a backend, or if a free chat API with CORS support appears.
 
-## Remember this
-
-- Please make sure that when transition between 1d <-> 2d <-> 3d plots that
-  there isn't an unncessary change in zooming.  We worked really hard to getting
-  this detail right in previous iterations - I would hate for that to get lost
-  in this change.
-
-  Addressed 2026-11-19 (f34d55d, 2027316): 1D, 2D and 3D share one scale
-  and every switch animates it. The smoke tests check that switching back
-  lands on the same layout and that no dot jumps more than 50px a frame.
-
 ## Layout
 
 - [ ] Show an embedding visualization as early as possible — ideally right under
@@ -209,10 +194,6 @@ language, and the Explore section's help list documents it.
   direction → projection → steer) is a distinct visualization mode, not just a
   static plot. Should the DSL trigger it (e.g., `~ animate: ...`), or leave it
   as a separate component?
-
-- **Analogy table**: The before/after occupation table is data, not a plot. Could
-  be generated from the DSL (multiple `?` lines + `~ steer`), but might be
-  cleaner as a separate widget.
 
 - **Neighbor count for analogies**: `? man : woman :: king` currently shows 10
   results. Should the count be configurable (`? man : woman :: king @ 5`)?
