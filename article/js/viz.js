@@ -1931,8 +1931,8 @@ class SubspaceAnimation {
     const km = (tex) => katex.renderToString(tex, { throwOnError: false });
     const stepDescs = [
       `Each arrow connects a word pair — e.g. ${km('\\overrightarrow{\\text{woman}}')} to ${km('\\overrightarrow{\\text{man}}')}.`,
-      `Translate each pair’s difference vector ${km('d_i = \\overrightarrow{w}_i^+ - \\overrightarrow{w}_i^-')} to a common origin. They point in roughly the same direction.`,
-      `The top eigenvector of ${km('C = \\tfrac{1}{2}\\sum d_i\\,d_i^T')} gives the direction that best explains these differences.`,
+      `Translate each pair’s difference vector ${km('\\mathbf{d}_i = \\overrightarrow{w}_i^+ - \\overrightarrow{w}_i^-')} to a common origin. They point in roughly the same direction.`,
+      `The top eigenvector of ${km('\\mathbf{C} = \\sum_{i=1}^{p} \\mathbf{d}_i\\,\\mathbf{d}_i^\\top')} gives the direction that best explains these differences.`,
       `Each word’s component along the direction (its “gender component” ${km('\\overrightarrow{w}_{\\mathcal{B}}')}) is shown as a dashed line.`,
       `Project out: ${km('\\overrightarrow{w}_{\\text{steered}} = \\overrightarrow{w} - \\overrightarrow{w}_{\\mathcal{B}}')}`,
     ];

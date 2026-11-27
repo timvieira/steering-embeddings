@@ -319,7 +319,7 @@
 
 <h2>Identifying Subspaces</h2>
 
-<p>The consistency of these analogies suggests that the embedding space contains <b>interpretable subspaces</b>&mdash;directions we can find systematically, not just stumble across in individual word pairs. The "gender direction" isn't a coincidence among a few word pairs&mdash;it's a direction that organizes many words across the space.</p>
+<p>The consistency of these analogies suggests that many word pairs share a common direction&mdash;one we can find systematically, not just stumble across in individual word pairs.</p>
 
 <p>Consider the difference vectors for several gendered pairs: $\overrightarrow{\text{woman}} - \overrightarrow{\text{man}}$, $\overrightarrow{\text{she}} - \overrightarrow{\text{he}}$, $\overrightarrow{\text{queen}} - \overrightarrow{\text{king}}$. If gender is captured by a low-dimensional subspace, these difference vectors should all point in roughly the same direction. And they do&mdash;they are far more aligned with each other than random pairs of vectors in 100-dimensional space would be.</p>
 
@@ -328,16 +328,16 @@
   <div class="eigen-margin" id="eigen-gender-pairs"></div>
 </div>
 
-<p>Gender is not the only interpretable subspace. Here are word pairs that differ primarily in size:</p>
+<p>Gender is not the only such direction. Here are word pairs that differ primarily in size:</p>
 
 <div class="figure-row l-body-outset">
   <div class="plot-container" id="plot-size-pairs"></div>
   <div class="eigen-margin" id="eigen-size-pairs"></div>
 </div>
 
-<p>To find this subspace systematically, we collect many such pairs and compute a scatter matrix from their difference vectors. Given $p$ pairs $(w_i^+, w_i^-)$, let $\mathbf{d}_i \defeq \overrightarrow{w}_i^+ - \overrightarrow{w}_i^-$ be the difference vector for the $i$<sup>th</sup> pair. The scatter matrix $\mathbf{C} \defeq \sum_{i=1}^{p} \mathbf{d}_i \, \mathbf{d}_i^\top$ is a $D \times D$ positive semidefinite matrix whose eigenvectors point in the directions of greatest variation among the difference vectors. Taking the eigendecomposition $\mathbf{C} = \mathbf{U} \boldsymbol{\Lambda} \mathbf{U}^\top$ and keeping the top-$k$ columns of $\mathbf{U}$ gives an orthogonal basis $\mathcal{B} = \{\overrightarrow{b}_1, \dots, \overrightarrow{b}_k\}$ for the subspace that best explains the pair differences.</p>
+<p>To find this subspace systematically, we collect many such pairs and compute a scatter matrix from their difference vectors. Given $p$ pairs $(w_i^+, w_i^-)$, let $\mathbf{d}_i \defeq \overrightarrow{w}_i^+ - \overrightarrow{w}_i^-$ be the difference vector for the $i$<sup>th</sup> pair. The scatter matrix $\mathbf{C} \defeq \sum_{i=1}^{p} \mathbf{d}_i \, \mathbf{d}_i^\top$ is a $D \times D$ positive semidefinite matrix whose eigenvectors point in the directions of greatest variation among the difference vectors. Taking the eigendecomposition $\mathbf{C} = \mathbf{U} \boldsymbol{\Lambda} \mathbf{U}^\top$ and keeping the top-$k$ columns of $\mathbf{U}$ gives an orthogonal basis $\mathcal{B} = \{\overrightarrow{b}_1, \dots, \overrightarrow{b}_k\}$ for the subspace that best explains the pair differences. We name $\mathcal{B}$ after the pairs used to find it: gendered pairs give the gender subspace, size pairs the size subspace.</p>
 
-<p>Since $\mathbf{C}$ is a sum of $p$ rank-one matrices, it has rank at most $p$&mdash;so with 10 word pairs, at most 10 eigenvalues are nonzero. Truncating to $k \le p$ focuses on the dominant directions and discards weaker ones. Choosing $k$ involves a tradeoff: too small and you miss secondary directions of the concept (e.g., gender correlates with both pronouns and names, which may not be collinear); too large and you start removing variation unrelated to the concept, distorting the embedding. In practice, examining the eigenvalue spectrum of $\mathbf{C}$ helps&mdash;a sharp drop after the first few eigenvalues suggests the concept is low-dimensional. <a href="https://proceedings.neurips.cc/paper/2016/hash/a486cd07e4ac3d270571622f4f316ec5-Abstract.html">Bolukbasi et al. (2016)</a> used $k = 1$; in this article, we use $k = 10$, the full rank of our 10 defining pairs. With 10 pairs in a 100-dimensional space, this removes only 10% of the embedding dimensions, leaving the remaining structure intact.</p>
+<p>Since $\mathbf{C}$ is a sum of $p$ rank-one matrices, it has rank at most $p$&mdash;so with 10 word pairs, at most 10 eigenvalues are nonzero. Truncating to $k \le p$ focuses on the dominant directions and discards weaker ones. Choosing $k$ involves a tradeoff: too small and you miss secondary directions of the concept (e.g., gender correlates with both pronouns and names, which may not be collinear); too large and you start removing variation unrelated to the concept, distorting the embedding. In practice, examining the eigenvalue spectrum of $\mathbf{C}$ helps&mdash;a sharp drop after the first few eigenvalues suggests the concept is low-dimensional. <a href="https://proceedings.neurips.cc/paper/2016/hash/a486cd07e4ac3d270571622f4f316ec5-Abstract.html">Bolukbasi et al. (2016)</a> used $k = 1$; in this article, we use $k = 10$, the full rank of our 10 gendered pairs. With 10 pairs in a 100-dimensional space, this removes 10 of the 100 dimensions.</p>
 
 <h2>Steering by Subspace Projection</h2>
 
@@ -391,18 +391,18 @@
   <div class="plot-container" id="plot-profession-steer"></div>
   <div class="eigen-margin" id="eigen-profession-steer"></div>
 </div>
-<p>The bar chart ranks occupations by how far their embedding moved when the gender subspace was removed&mdash;measured as $\|\overrightarrow{w}_{\text{steered}} - \overrightarrow{w}\|$, the Euclidean distance between the original and steered vectors. Words with large shifts had a large gender component; words with small shifts were already mostly orthogonal to the gender direction.</p>
+<p>The bar chart ranks occupations by how far their embedding moved when the gender subspace was removed&mdash;measured as $\|\overrightarrow{w}_{\text{steered}} - \overrightarrow{w}\|$, the Euclidean distance between the original and steered vectors. Words with large shifts had a large component in the gender subspace; words with small shifts were already mostly orthogonal to it.</p>
 <div id="profession-ranking"></div>
 
 <h2>Discussion</h2>
 
-<p>Subspace projection removes a specific, interpretable direction from the embedding space while leaving everything else largely intact. But it has limitations worth noting.</p>
+<p>Subspace projection removes directions learned from example pairs and leaves the rest of each vector unchanged, apart from renormalization. It has limitations worth noting.</p>
 
 <p>Projecting out a subspace discards information indiscriminately: if some gender-correlated information is genuinely useful for a downstream task&mdash;distinguishing "actress" from "actor," for example&mdash;it will be lost along with the unwanted stereotypical associations.</p>
 
 <p>Steering is only as good as the direction it removes, and that direction has to be learned from examples. It can be a poor fit: it may describe the example pairs rather than the concept, or the concept may not be linearly encoded at all, in which case no single direction captures it. Either way, the fit should be measured, for example by testing the direction on pairs that weren't used to learn it. Ours only partly passes: steering weakens gender in words it never saw but doesn't remove it, as the king : queen :: doctor example shows. <a href="https://aclanthology.org/N19-1061/">Gonen &amp; Goldberg (2019)</a> found the same for debiasing methods generally, and <a href="https://aclanthology.org/2020.acl-main.484/">Wang et al. (2020)</a> showed that word frequency distorts the learned direction.</p>
 
-<p>More recent work has explored alternatives: <a href="https://aclanthology.org/D18-1521/">Zhao et al. (2018)</a> proposed learning gender-neutral embeddings during training rather than correcting them post-hoc, and <a href="https://aclanthology.org/2020.acl-main.647/">Ravfogel et al. (2020)</a> proposed iteratively projecting out every direction a classifier can exploit, removing a concept more thoroughly than a single projection. <a href="https://proceedings.neurips.cc/paper_files/paper/2023/hash/d066d21c619d0a78c5b557fa3291a8f4-Abstract.html">Belrose et al. (2023)</a> do this in closed form, provably preventing any linear classifier from detecting the concept while changing the embeddings as little as possible. These methods address some of the limitations here, but the core idea&mdash;that embeddings contain interpretable subspaces we can identify and manipulate&mdash;remains foundational. The same linear structure that makes analogies possible also makes steering possible: the geometry that encodes meaning is the geometry we can edit.</p>
+<p>More recent work has explored alternatives: <a href="https://aclanthology.org/D18-1521/">Zhao et al. (2018)</a> proposed learning gender-neutral embeddings during training rather than correcting them post-hoc, and <a href="https://aclanthology.org/2020.acl-main.647/">Ravfogel et al. (2020)</a> proposed iteratively projecting out every direction a classifier can exploit, removing a concept more thoroughly than a single projection. <a href="https://proceedings.neurips.cc/paper_files/paper/2023/hash/d066d21c619d0a78c5b557fa3291a8f4-Abstract.html">Belrose et al. (2023)</a> do this in closed form, provably preventing any linear classifier from detecting the concept while changing the embeddings as little as possible. These methods address some of the limitations here, but the core idea&mdash;that a concept shared by many word pairs shows up as a direction we can find and remove&mdash;remains foundational. The same linear structure that makes analogies possible also makes steering possible.</p>
 
 <h2>Explore</h2>
 

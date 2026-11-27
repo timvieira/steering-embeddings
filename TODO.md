@@ -179,11 +179,52 @@ scripts were in a session scratchpad, not the repo.
   project at −0.4 to −0.5 on it, feminine words near 0; "the" projects at
   −0.42, and the most-male-side words are sports terms (defensive, tackle,
   nfl). female/male has no component on it. Matches Wang et al. (2020).
-- [ ] **The "Which Words Changed Most?" chart is misleading.** It ranks words
+- [x] **The "Which Words Changed Most?" chart is misleading.** Done
+  2026-11-19: the sentence now reads "Words with large shifts had a large
+  component in the gender subspace; words with small shifts were already
+  mostly orthogonal to it." "Identifying Subspaces" now says "We name
+  $\mathcal{B}$ after the pairs used to find it: gendered pairs give the
+  gender subspace, size pairs the size subspace." (First version named only
+  gender, in the generic paragraph that follows the size example; fixed.)
+- [x] **Generic math made consistent** (2026-11-19). The k paragraph now
+  says "our 10 gendered pairs" (it followed the size example, so "our 10
+  defining pairs" was ambiguous). The animation's step text in `viz.js`
+  wrote $C = \tfrac{1}{2}\sum d_i d_i^T$; it now matches the article,
+  $\mathbf{C} = \sum_{i=1}^{p} \mathbf{d}_i \mathbf{d}_i^\top$, with bold
+  $\mathbf{d}_i$. The `steer()` comment in `embeddings.js` claimed np.cov
+  of a pair gives $d d^\top$ (it gives $d d^\top / 2$); reworded to state
+  the scatter matrix the code computes. No change to any result: a constant
+  factor does not change the eigenvectors. Tests 56/56. (timv
+  chose to keep the name "gender" over "concept" or "the identified
+  subspace"; the chart and its ranking are unchanged.) It ranks words
   by distance moved, which is their distance from the origin within the
   removed subspace, not how gendered they are. At k = 1, manager moves most
   (0.51) and mother barely moves (0.03). The text says "Words with large
   shifts had a large gender component."
+  At the article's k = 10 (checked 2026-11-19): the shift is a monotone
+  function of the length of the word's component in the 10-D subspace
+  (shift² = 2 − 2√(1 − c²)). Its rank correlation with |score on the top
+  direction| over the 26 chart words is 0.09. Mother moves 2nd most (0.60)
+  with a top-direction score of +0.03.
+  Baseline (same day): "the" moves 0.59, league and game 0.61, vs manager
+  0.62 at the top of the chart. Median over the 10K most frequent words
+  0.40; gendered words from held-out pairs 0.54. So the plot is right about
+  how much steering changed each word, and gender is part of it; only the
+  "large gender component" reading is wrong. timv found my first rewrite
+  ("a large shift is not by itself evidence that a word is gendered") made
+  the plot sound meaningless; proposed instead: "Words with large shifts had
+  a large component in the removed subspace. Gendered words tend to move
+  more than others, but the subspace holds more than gender: "the" moves
+  about as far as manager, the occupation at the top of the chart."
+  timv (later the same day): that version, and a follow-up citing homemaker,
+  "undermine the entire method". He's right that they overweighted the
+  flaw: the top direction holds 27% of held-out gendered pairs' differences
+  (random direction 1%), and gendered words move more than common words.
+  Also, the 0.09 rank correlation and the homemaker example compare against
+  the top-direction score, which itself mixes in non-gender signal, so they
+  are not a clean test of the chart. Current proposal: keep the sentence,
+  say "component in the gender subspace", and add one clause pointing to
+  the Discussion's admission that the subspace is not purely gender.
 - [ ] **The occupation table is mostly near-ties.** Most answers are plurals
   or near-synonyms (bosses, programmers, researcher, student) that win by
   0.01–0.05. Only doctor → nurse and homemaker → housewife are clearly
@@ -198,6 +239,28 @@ scripts were in a session scratchpad, not the repo.
   at k = 1 it gets 12, RBF SVM 12, 5-NN 10. king : queen :: doctor still
   gives nurse in every setting (lead 0.06 with 55 pairs). Caveats: one
   split, 22 test words, pairs chosen by Claude.
+- [x] **Dropped the claim that the subspaces are interpretable** (2026-11-19).
+  The label "gender" comes from the pairs we chose, and at k = 10 the
+  subspace is just the span of the 10 pair differences. Reworded the
+  first and size paragraphs of "Identifying Subspaces" (pairs share a
+  direction; dropped "organizes many words across the space"; "not the only
+  such direction") and the first and last paragraphs of "Discussion"
+  ("directions learned from example pairs"; core idea restated; cut "the
+  geometry that encodes meaning is the geometry we can edit").
+  Checks behind it (50K, 15 held-out gendered pairs): the top direction
+  holds 27% of a held-out pair's squared difference on average (random
+  direction 1%, size pairs 4%), but 1–4% for wife/husband,
+  feminine/masculine, ladies/gentlemen. The 2nd direction ranks militant
+  groups (pkk, hezbollah) against chatty words (everybody, maybe); the 3rd
+  has her, she, sister, mother and female names at one end and chatty words
+  at the other. So the subspace is not all gender. (Corrected 2026-11-19: I
+  first told timv "only the 1st reads as gender" after looking at the 2nd
+  alone.) Tests 50/50.
+- [ ] **Open: say what the direction ranks?** The words at its two ends
+  (she: pregnancy, babies, divorced, mothers, female names; he: nfl,
+  tackle, league, players, male names) are the most direct answer to
+  "what does this subspace mean": gender mixed with newswire topic.
+  Ask timv whether a sentence on this belongs in "Identifying Subspaces".
 
 ### Live-site bugs
 
@@ -415,12 +478,31 @@ scripts were in a session scratchpad, not the repo.
   differ.
 - [ ] The profession bar chart and steering plot include wife, husband,
   mother and father, which aren't occupations.
+- [ ] **Our steering differs from Bolukbasi et al.'s debiasing, but the
+  article implies they are the same** ("This operation is called
+  'debiasing' in Bolukbasi et al."). Checked against the NeurIPS PDF
+  (`references/bolukbasi2016.pdf`, pp. 5-7, 2026-11-19): their Neutralize
+  projects only the gender-neutral words N; gender-specific words (218 from
+  dictionary definitions, extended to 6,449 by a linear SVM, Sec. 5) are not
+  neutralized, and Equalize then centers each equality set (e.g.,
+  grandmother/grandfather) within B so that neutral words are equidistant
+  from its members. We project every word and have no Equalize, which is
+  why woman and man become identical. Their Step 1 scatter, with each
+  defining set centered on its mean, gives the same subspace as ours for
+  pairs. Soft debiasing (Step 2b) adds a term that preserves inner products
+  between all word vectors, with lambda = 0.2. Fig. 2 compares the
+  eigenvalue decay with that of ten random unit vectors. Decide whether to
+  say this in the article.
 - [ ] Label collisions in the superlatives plot (strong/short/stronger/shorter
   overlap). Label collisions were marked [SKIP] under Visual Design; noting
   again only because they get much worse on phones.
-- [ ] Unmeasured claim at `index.html:324`: removing 10 of 100 dimensions
+- [x] Unmeasured claim at `index.html:324`: removing 10 of 100 dimensions
   "leaving the remaining structure intact". Could be measured, e.g. as
   nearest-neighbor overlap for non-gendered words before and after steering.
+  Done 2026-11-19 by cutting rather than measuring: "this removes 10 of the
+  100 dimensions." The Discussion's "leaving everything else largely
+  intact" became "leaves the rest of each vector unchanged, apart from
+  renormalization."
 - [ ] **The `~ label:` form from the DSL spec silently drops the first pair.**
   `~ steer: she - he, woman - man` parses "steer: she" as a word, and the
   pair is then filtered out. The article's own DSL constants don't use a
@@ -522,6 +604,87 @@ scripts were in a session scratchpad, not the repo.
 - should we try to quantify how much of the variance is accounted for in
   directions and sterring moves?  (would putting an uncertainty cone around an
   arrow make sense?  Showing the numerical value would also be nice.)
+
+- [ ] Should k be a parameter readers can vary (e.g., a slider), with a
+  visualization of how it affects things? (timv, 2026-11-19: parked, come
+  back to it later.) Starting points: the table of analogy answers across k
+  in the "k = 10 with 10 steering pairs truncates nothing" item under
+  Pre-launch review (two answers change between k = 3 and k = 10, a range
+  the table doesn't sample, and woman/man only become identical at k = 10),
+  and the eigenvalue bars already drawn next to each plot. Related to the
+  2026-11-18 decision to keep k = 10 and not frame the limitation around k.
+
+- [ ] Bootstrap the steering pairs to estimate how sensitive the subspace
+  is to its data. (timv, 2026-11-19: parked, come back to it later.)
+  Notes for when we do: resample the 10 pairs with replacement, refit, and
+  compare each refit to the full fit, e.g. the cosine between top directions,
+  principal angles between subspaces, or how often analogy answers and word
+  rankings change. Resampled sets have duplicate pairs, so their rank can be
+  below 10, and at k = 10 the extra eigenvectors would be arbitrary.
+  `steer()` only checks k against the number of pairs, not the rank, so it
+  would not catch this. With only 10 pairs, leave-one-pair-out is a simpler
+  alternative. Same spirit as the "uncertainty cone around an arrow" question
+  above.
+  - timv (2026-11-19): maybe the subspace method has its own notion of
+    error bars, as Gaussian processes do. Notes (from memory, not yet
+    checked against any paper; read the originals before relying on them):
+    the plain eigendecomposition has none, but a probabilistic version of
+    PCA would give a likelihood, and with a prior a posterior over
+    subspaces. A cheaper signal is already on the page: a direction is
+    unstable when its eigenvalue is close to the next one, and ours are
+    43% / 27% / 15% of the total. Caveat for this and the bootstrap: both
+    treat the pairs as random draws from some population of pairs, but
+    they are hand-picked, and neither says whether the subspace captures
+    gender.
+
+- [ ] Add "keep" pairs whose distances steering should not change, e.g.
+  the/an. (timv, 2026-11-19: idea, parked with the k and bootstrap ones.)
+  Today steering does change them: the-an 0.65 -> 0.74, of-in 0.72 -> 0.81,
+  while table-chair and river-lake barely move (50K, k = 10). Bolukbasi et
+  al. do not use keep pairs to choose the subspace. Their soft debiasing
+  preserves dot products between all words, but only after the subspace is
+  fixed (`references/bolukbasi2016.pdf`, p. 7). Folding keep pairs into the
+  fit would pick directions where gender pairs differ a lot and keep pairs
+  differ little: maximize v'C_gender v / v'C_keep v, a generalized eigenvalue
+  problem. With few keep pairs C_keep is singular, so this needs a
+  regularizer: a new setting to disclose.
+
+- [ ] Set aside (timv, 2026-11-27: "leaning toward abandoning this color
+  stuff for now"); notes kept below in case it comes back.
+  Idea (timv, 2026-11-19): find a color subspace from color-associated
+  words (mustard, olive, cream, wine, gold, ...), separate from e.g. food vs
+  not food, and plot the words colored by their color. Quick check (50K,
+  174 single-word xkcd color names with RGB from matplotlib, ridge
+  regression to CIELAB, all numbers held out by 10-fold CV, ridge strength
+  picked by internal CV): there is a linear color signal but it is weak.
+  Held-out R^2 0.07 / 0.08 / 0.20 for L*, a*, b* (shuffled colors: 0).
+  CORRECTION (same day): I first reported "median hue error 42 degrees vs 90
+  for random"; predicting the mean color for every word also gets 42, so
+  that measure showed nothing. Fairer measure, the direction of each word's
+  color away from the mean color: model 53 degrees off, shuffled colors 93
+  (best of 20: 80). Wikipedia's List of colors (A-F, G-M, N-Z; 916 rows)
+  gives only 139 single-word names in the 50K vocabulary (most names are
+  multi-word, and those often contain a basic color word, which would leak
+  the answer); 7 names exist only with a qualifier ("Gold (metallic)") and
+  were skipped. Union with xkcd: 238 names, Wikipedia's color on the 75
+  overlaps: R^2 0.03 / 0.11 / 0.16, direction error 54 vs 92 shuffled.
+  Observation, not tested: the top (yellow) end of the predicted plot is
+  maize, squash, corn, pumpkin, sunflower, mushroom, while the words
+  "yellow" and "canary" land elsewhere, which looks like the food confound
+  timv worried about. Scripts and figures were in a session scratchpad
+  (`color_subspace2.py`, `color_union.png`).
+  Prior work (read 2026-11-19; venue PDFs in `references/`):
+  Abdou et al. 2021 (CoNLL, aclanthology.org/2021.conll-1.9) map color
+  terms from a color-naming survey into CIELAB (lasso linear map and RSA);
+  significant alignment for BERT/RoBERTa/ELECTRA and for static fastText;
+  warm colors align better than cool ones. Rubinstein et al. 2015 (ACL,
+  P15-2119): category properties of nouns are predicted far better than
+  color (GloVe 300d: "a fruit" F 0.8, "is yellow" 0.14; Table 1). Paik et
+  al. 2021 (EMNLP, 2021.emnlp-main.63): reporting bias; "green banana" is
+  332% more frequent than "yellow banana" in Google Books Ngrams; LM color
+  tracks text more than perception. Not read (paywalled): Grand et al. 2022,
+  Nature Human Behaviour, doi 10.1038/s41562-022-01316-8. Also downloaded,
+  less color-specific: Lucy & Gauthier 2017 (W17-2810).
 
 - is there a measure we can use for how well an analogy worked?  (For example,
   the man:woman analogies after gender steering should all be mostly junk and

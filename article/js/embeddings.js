@@ -119,10 +119,9 @@ class Embeddings {
     if (K > pairs.length) throw new Error(`steer: K = ${K} exceeds the number of pairs (${pairs.length})`);
     const pairVecs = pairs.map(([w1, w2]) => [this.vec(w1), this.vec(w2)]);
 
-    // Compute covariance matrix: sum of np.cov for each pair.
-    // For a pair [v1, v2], np.cov gives the outer product of the
-    // difference: (v1-v2)(v1-v2)^T / (N-1), where N=2, so / 1.
-    // Scatter matrix: C = sum of d_i * d_i^T over all pair differences
+    // Scatter matrix C = sum_i d_i d_i^T over the pair differences d_i = v1 - v2,
+    // as defined in the article. (np.cov of a pair's two vectors would give
+    // d_i d_i^T / 2; a constant factor does not change the eigenvectors.)
     const d = this.dims;
     const C = new Float64Array(d * d);
     for (const [v1, v2] of pairVecs) {
