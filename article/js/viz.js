@@ -337,7 +337,7 @@ function getResponsiveWidth(container, fallback = 620) {
 function createEigenSelector(container, eigenvalues, activeDims, onChange) {
   const topEig = eigenvalues.slice(0, 3);
   const maxVal = Math.max(...topEig.map(v => Math.max(0, v)));
-  const barH = 30, barW = 14, gap = 4, labelH = 16, minBarH = 4;
+  const barH = 30, barW = 14, gap = 4, labelH = 16;
   const svgW = topEig.length * (barW + gap) - gap;
   const svgH = barH + labelH;
 
@@ -370,16 +370,15 @@ function createEigenSelector(container, eigenvalues, activeDims, onChange) {
     .attr('width', barW).attr('height', svgH)
     .attr('fill', 'transparent');
 
-  // Visible bar (with minimum height so small eigenvalues are still clickable)
+  // Visible bar at its true height, proportional to the eigenvalue (the hit area above keeps
+  // even a very short bar clickable)
+  const barHeight = d => maxVal > 0 ? Math.max(0, d) / maxVal * barH : 0;
   const bars = groups.append('rect')
     .attr('class', 'bar')
     .attr('x', 0)
-    .attr('y', d => {
-      const h = maxVal > 0 ? Math.max(minBarH, Math.max(0, d) / maxVal * barH) : minBarH;
-      return barH - h;
-    })
+    .attr('y', d => barH - barHeight(d))
     .attr('width', barW)
-    .attr('height', d => maxVal > 0 ? Math.max(minBarH, Math.max(0, d) / maxVal * barH) : minBarH)
+    .attr('height', barHeight)
     .attr('fill', (d, i) => i < activeDims ? '#aac4de' : '#e8e8e8')
     .attr('rx', 2);
 
