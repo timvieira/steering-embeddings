@@ -7,25 +7,6 @@ yet. Smoke tests: 35/35 passed then (39/39 as of 2026-11-18).
 
 ### Needs a decision from timv (undisclosed choices that change results)
 
-- [ ] **The analogy plots show the wrong word as closest to the query.** In
-  100-D the query is closest to the input word (king; doctor). In the MDS
-  layout the plots use, the closest is the excluded-rule answer:
-  - man:woman::king: queen is nearest in 2D and 3D; king isn't among the 4
-    nearest in 2D.
-  - man:woman::doctor: nurse is nearest in 2D and 3D; in 2D, doctor is 5.9×
-    farther than nurse.
-  - 2D keeps only 40–42% of the variation for these word sets.
-  So the plot appears to confirm the answer that only wins because the input
-  word is removed. Options: label nearby words with their 100-D similarity
-  to the query (overlaps the Visual Design TODO); add a caveat; or lay out
-  analogy plots in a 2D slice through the query, c and the top answer, which
-  keeps those three distances exact. Recommendation (pending timv): slice +
-  labels.
-  - [x] Labels done (2026-11-27, timv: "sure"; b97933f): each analogy plot
-    labels the three plotted words most similar to the query with their
-    100-D cosine (king 0.84, queen 0.77, monarch 0.68; doctor 0.87, nurse
-    0.77, physician 0.72). The slice layout was not done.
-
 - [ ] **k = 10 with 10 steering pairs truncates nothing.** `index.html:495`
   calls `emb.steer(GENDER_PAIRS, 10)` with 10 pairs, so the whole span of
   the difference vectors is projected out. The text at `index.html:324` says
@@ -60,19 +41,6 @@ yet. Smoke tests: 35/35 passed then (39/39 as of 2026-11-18).
     method. k is "just a silly hyperparameter"; the issue is whether the
     learned direction generalizes, and the article should admit it doesn't
     fully, not try to solve it.
-  - [x] Disclosed (2026-11-18). `:359` now says the physician result is
-    guaranteed: woman/man is a steering pair and steering makes the two
-    vectors identical, so the analogy reduces to doctor's nearest neighbor.
-    A new paragraph after the plot tests a pair steering never saw:
-    king : queen :: doctor still gives nurse, lead over physician 0.17 → 0.05
-    (same at 10K and 50K; reproduced with the article's JS). `:366` says the
-    table's "after" column is each occupation's nearest neighbor. The
-    Discussion drops "surgical" and adds a paragraph: the direction must be
-    learned, can be a poor fit (describes the examples, or the concept isn't
-    linear), and the fit should be measured on held-out pairs; cites Gonen &
-    Goldberg (2019) and Wang et al. (2020). The old sentence on the linear
-    assumption was folded into that paragraph. Belrose et al. (2023, LEACE)
-    added as a pointer next to Ravfogel et al. All three added to References.
   - [ ] Still open: the `:324` paragraph still describes truncation as
     focusing on the dominant directions (left as is per timv). The explorer's
     `~` steering is full rank for ≤ 10 pairs, so the user's pairs become
@@ -82,27 +50,6 @@ yet. Smoke tests: 35/35 passed then (39/39 as of 2026-11-18).
       or fewer that is every direction the pairs span, so the two words of
       each pair end up as the same vector."). The `:324` paragraph is
       unchanged.
-
-- [x] **Arrow anchors and analogy query points are part of the MDS input.**
-  `buildFromDSL` (`index.html:845`) adds two synthetic anchor points per
-  direction arrow, plus the analogy query point, to the word list before MDS.
-  The text says each plot is "MDS on a small, hand-picked set of words".
-  Measured effect (|cos(MDS axis 1, arrow direction)|, then the 2D % explained):
-  - superlatives: 0.88 → 0.94; 31.3% → 33.6%
-  - size pairs: 0.59 → 0.78; 36.4% → 37.2%
-  - gender pairs: 0.44 → 0.52; 38.6% → 38.3%
-  Options: fit MDS on the words only and place the arrow afterwards, or
-  disclose it in the text.
-  - Done (2026-11-27, timv: "ok switch", after a side-by-side of all 10
-    affected plots): MDS is fit on the words only (`computeAllMDS(emb,
-    words, fitCount)`); arrow ends and query points are projected onto the
-    same axes, which is exact since classical MDS on Euclidean distances is
-    PCA. Plots look nearly the same; the king analogy comes out mirrored.
-    2D % now: superlatives 31.3, digits 80.7 (was 86.5), number words 85.1,
-    linked 87.4, gender 38.6, size 36.4, king 40.5, doctor 42.0 / 48.2.
-    If the fitted words have no spread along an axis (fewer than 4 words in
-    3D, e.g. a tiny explorer plot), projected points are put at 0 on that
-    axis, with a console warning; never on the article's plots.
 
 ### For after launch: does the gender direction generalize? (2026-11-18)
 
