@@ -570,8 +570,11 @@ scientist
 </div><!-- /content /main -->
 
 <script type="module">
-const { Embeddings, mds, loadEmbeddings, sortedSVD } = await import(`./js/embeddings.js?v=${Date.now()}`);
-const { EmbeddingViz, SteeringViz, computeAllMDS, renderHero3D, renderSubspaceAnimation } = await import(`./js/viz.js?v=${Date.now()}`);
+// Cache-bust only under the local dev server, which sends no Cache-Control header.
+// The live site relies on GitHub Pages' 10-minute cache.
+const bust = ['localhost', '127.0.0.1'].includes(location.hostname) ? `?v=${Date.now()}` : '';
+const { Embeddings, mds, loadEmbeddings, sortedSVD } = await import(`./js/embeddings.js${bust}`);
+const { EmbeddingViz, SteeringViz, computeAllMDS, renderHero3D, renderSubspaceAnimation } = await import(`./js/viz.js${bust}`);
 
 const SIZES = {
   // bytes: uncompressed file size, for the progress bar. The server may gzip the file,

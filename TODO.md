@@ -1397,6 +1397,15 @@ caretaker homemaker doctor nurse programmer teacher wife husband soldier salespe
   - Update (2026-11-19): no longer true; the 10K file adds must-have words, and only "miniature" is missing at 10K.
 
 - [x] Remove blog.css cache-buster script from index.html before deploying to production.
+- [x] The JS imports' `?v=${Date.now()}` buster shipped to production, so every
+  visit re-downloaded viz.js and embeddings.js, and embeddings.js loaded twice
+  (index.html's busted URL and viz.js's plain `./embeddings.js` are separate
+  modules).
+  - Done (2026-11-27, timv's OK): the buster applies only on localhost and
+    127.0.0.1. Elsewhere each file loads once, unbusted (checked on
+    127.0.0.2, which the page treats like the live site). Under `blog dev`
+    embeddings.js still loads twice; harmless, since viz.js only uses its
+    pure functions.
 
 ## Technical polish
 
