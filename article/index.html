@@ -271,7 +271,7 @@
   </span>
 </p>
 
-<h2>What are Word Embeddings?</h2>
+<h2>What Are Word Embeddings?</h2>
 
 <p>A dictionary explains a word using other words&mdash;a human-readable representation. A word embedding represents a word using a list of numbers&mdash;a machine-readable representation. Rather than hand-coding these numbers, we learn them from data, so that words with similar meanings end up with similar vectors.</p>
 
@@ -284,7 +284,7 @@
 
 <p>Each row is a sparse, high-dimensional representation of a word. Words in similar contexts get similar rows, so the raw counts capture similarity&mdash;but not the kind of geometric structure that supports analogies (more on analogies below).</p>
 
-<p><a href="https://nlp.stanford.edu/projects/glove/">GloVe</a> (<a href="https://aclanthology.org/D14-1162/">Pennington et al., 2014</a>) learns embeddings by approximately factorizing the <b>log co-occurrence matrix</b>. Given a co-occurrence matrix $\mathbf{X} \in \mathbb{R}^{V \times V}$, where $\mathbf{X}_{ij}$ counts how often words $i$ and $j$ appear near each other, the goal is to find a low-dimensional vector $\overrightarrow{w}_i$ for each word such that dot products between vectors, after adjusting for per-word biases, reconstruct the log counts:</p>
+<p><a href="https://nlp.stanford.edu/projects/glove/">GloVe</a> (<a href="https://aclanthology.org/D14-1162/">Pennington et al., 2014</a>) learns embeddings by approximately factorizing the <b>log co-occurrence matrix</b>. Given a co-occurrence matrix $\mathbf{X} \in \mathbb{R}^{V \times V}$, where $\mathbf{X}_{ij}$ counts how often words $i$ and $j$ appear near each other, the goal is to find a low-dimensional vector $\overrightarrow{w}_i$ for each word such that dot products between vectors, after adjusting for per-word biases, reconstruct the log counts</p>
 
 <p>$$\overrightarrow{w}_i \cdot \overrightarrow{w}_j + b_i + b_j \approx \log \mathbf{X}_{ij}$$</p>
 
@@ -304,7 +304,7 @@
 
 <p>An important caveat: each plot below runs MDS on a small, hand-picked set of words&mdash;not the full 50,000-word vocabulary. The low-dimensional structure looks clean precisely because we are projecting a curated subset. Running MDS on the entire vocabulary would spread the variance across many more directions, and these tidy patterns would be harder to see. The structure is real&mdash;it exists in the full 100-dimensional space&mdash;but the clarity of these plots is partly a consequence of selecting words that share a common axis of variation.</p>
 
-<h3>Word families</h3>
+<h3>Word Families</h3>
 <p>Words from the same family mostly land near each other:</p>
 <div class="figure-row l-body-outset">
   <div class="plot-container" id="plot-families"></div>
@@ -337,7 +337,7 @@
 
 <h2>Word Analogies</h2>
 
-<p>The superlatives already demonstrate analogies&mdash;poor is to poorer as rich is to richer&mdash;and the pattern generalizes. Analogous pairs share roughly the same vector offset. The classic example: "man is to woman as king is to queen" corresponds to:</p>
+<p>The superlatives already demonstrate analogies&mdash;poor is to poorer as rich is to richer&mdash;and the pattern generalizes. Analogous pairs share roughly the same vector offset. The classic example: "man is to woman as king is to queen" corresponds to</p>
 
 <p>$$\overrightarrow{\text{man}} - \overrightarrow{\text{woman}} \approx \overrightarrow{\text{king}} - \overrightarrow{\text{queen}}$$</p>
 
@@ -350,7 +350,7 @@
   <div class="eigen-margin" id="eigen-analogy-king"></div>
 </div>
 
-<h3>Try your own</h3>
+<h3>Try Your Own</h3>
 <div class="analogy-input">
   <input type="text" id="analogy-a" placeholder="man" value="man">
   <span class="sep">is to</span>
@@ -384,7 +384,7 @@
   <div class="eigen-margin" id="eigen-size-pairs"></div>
 </div>
 
-<p>To find this subspace systematically, we collect many such pairs and compute a scatter matrix from their difference vectors. Given $p$ pairs $(w_i^+, w_i^-)$, let $\mathbf{d}_i \defeq \overrightarrow{w}_i^+ - \overrightarrow{w}_i^-$ be the difference vector for the $i$<sup>th</sup> pair. The scatter matrix $\mathbf{C} \defeq \sum_{i=1}^{p} \mathbf{d}_i \, \mathbf{d}_i^\top$ is a $D \times D$ positive semidefinite matrix whose eigenvectors point in the directions of greatest variation among the difference vectors. Taking the eigendecomposition $\mathbf{C} = \mathbf{U} \boldsymbol{\Lambda} \mathbf{U}^\top$ and keeping the top-$k$ columns of $\mathbf{U}$ gives an orthogonal basis $\mathcal{B} = \{\overrightarrow{b}_1, \dots, \overrightarrow{b}_k\}$ for the subspace that best explains the pair differences. We name $\mathcal{B}$ after the pairs used to find it: gendered pairs give the gender subspace, size pairs the size subspace. The name is a label, not a guarantee. Ranking the 10,000 most common words along the top direction puts pregnancy, babies, mothers and women's names at one end, and defensive, tackle, NFL and men's names at the other: gender, mixed with the topics the text pairs with it.</p>
+<p>To find this subspace systematically, we collect many such pairs and compute a scatter matrix from their difference vectors. Given $p$ pairs $(w_i^+, w_i^-)$, let $\mathbf{d}_i \defeq \overrightarrow{w}_i^+ - \overrightarrow{w}_i^-$ be the difference vector for the $i$<sup>th</sup> pair. The scatter matrix $\mathbf{C} \defeq \sum_{i=1}^{p} \mathbf{d}_i \, \mathbf{d}_i^\top$ is a $D \times D$ positive semidefinite matrix whose eigenvectors point in the directions of greatest variation among the difference vectors. Taking the eigendecomposition $\mathbf{C} = \mathbf{U} \boldsymbol{\Lambda} \mathbf{U}^\top$ and keeping the top-$k$ columns of $\mathbf{U}$ gives an orthogonal basis $\mathcal{B} = \{\overrightarrow{b}_1, \dots, \overrightarrow{b}_k\}$ for the subspace that best explains the pair differences. We name $\mathcal{B}$ after the pairs used to find it: gendered pairs give the gender subspace, size pairs the size subspace. The name is a label, not a guarantee. Ranking the 10,000 most common words along the top direction puts pregnancy, babies, mothers, and women's names at one end, and defensive, tackle, NFL, and men's names at the other: gender, mixed with the topics the text pairs with it.</p>
 
 <p>Since $\mathbf{C}$ is a sum of $p$ rank-one matrices, it has rank at most $p$&mdash;so with 10 word pairs, at most 10 eigenvalues are nonzero. Truncating to $k \le p$ focuses on the dominant directions and discards weaker ones. Choosing $k$ involves a tradeoff: too small and you miss secondary directions of the concept (e.g., gender correlates with both pronouns and names, which may not be collinear); too large and you start removing variation unrelated to the concept, distorting the embedding. In practice, examining the eigenvalue spectrum of $\mathbf{C}$ helps&mdash;a sharp drop after the first few eigenvalues suggests the concept is low-dimensional. <a href="https://proceedings.neurips.cc/paper/2016/hash/a486cd07e4ac3d270571622f4f316ec5-Abstract.html">Bolukbasi et al. (2016)</a> used $k = 1$; in this article, we use $k = 10$, the full rank of our 10 gendered pairs. With 10 pairs in a 100-dimensional space, this removes 10 of the 100 dimensions. Our 10 pairs are pronouns and basic gender words: she/he, her/him, hers/his, herself/himself, woman/man, girl/boy, girls/boys, gal/guy, female/male, and females/males. Pairs like queen/king are left out, so we can test on them below.</p>
 
