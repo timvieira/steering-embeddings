@@ -930,6 +930,7 @@ function buildFromDSL(dslText, plotEl, eigenEl, options = {}) {
   const analogyCrossLines = [];
   const analogyHighlights = [];
   const analogyQueryVecs = [];  // synthetic query vectors to include in MDS
+  const labelNotes = new Map();  // word index -> similarity to the analogy's query
   for (const { a, b, c } of analogies) {
     if (!embToUse.has(a) || !embToUse.has(b) || !embToUse.has(c)) continue;
     const ab = embToUse.analogy(a, b, c, 10);
@@ -954,6 +955,13 @@ function buildFromDSL(dslText, plotEl, eigenEl, options = {}) {
       analogyCrossLines.push([idx(a), idx(c)]);
       analogyCrossLines.push([idx(b), idx(ab[0])]);
     }
+    // The plot's 2D distances to the query can mislead (in 100-D the query is usually
+    // closest to c itself), so label the three plotted words most similar to the query
+    // with their actual cosine similarity, a, b and c included.
+    allDisplayWords
+      .map((w, i) => { const v = embToUse.vec(w); let s = 0; for (let j = 0; j < d; j++) s += queryVec[j] * v[j]; return [i, s]; })
+      .sort((p, q) => q[1] - p[1]).slice(0, 3)
+      .forEach(([i, s]) => labelNotes.set(i, s.toFixed(2)));
     analogyHighlights.push(idx(a), idx(b), idx(c));
     if (ab.length > 0 && seen.has(ab[0])) analogyHighlights.push(idx(ab[0]));
   }
@@ -1150,6 +1158,7 @@ function buildFromDSL(dslText, plotEl, eigenEl, options = {}) {
     highlights: analogyHighlights,
     hiddenPoints,
     queryPoints,
+    labelNotes,
     connectGroups,
   });
 

@@ -408,6 +408,7 @@ class EmbeddingViz {
     this.crossGroupLines = config.crossGroupLines || [];
     this.hiddenPoints = config.hiddenPoints || new Set();
     this.queryPoints = config.queryPoints || new Set();
+    this.labelNotes = config.labelNotes || new Map();  // index -> text shown after the word, in gray
     this.connectGroups = config.connectGroups || false;
     this.dims = config.initialDims || 2;
 
@@ -553,7 +554,9 @@ class EmbeddingViz {
       .attr('font-style', d => special(d) ? 'italic' : 'normal')
       .attr('fill', d => special(d) ? COLORS.highlight : '#333')
       .attr('opacity', d => special(d) ? 0.7 : 1)
-      .text(d => query.has(d.i) ? d.word.replace(/^​/, '') : d.word);
+      .text(d => query.has(d.i) ? d.word.replace(/^​/, '') : d.word)
+      .filter(d => this.labelNotes.has(d.i)).append('tspan')
+      .attr('fill', '#999').attr('font-size', '10px').text(d => ` ${this.labelNotes.get(d.i)}`);
 
     // 1D labels stand vertically, alternating above and below the line along x.
     this._sel = {
