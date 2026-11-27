@@ -49,11 +49,6 @@ scripts were in a session scratchpad, not the repo.
 
 ### Smaller items
 
-- [ ] **Disclosure: eigenvalue bars have a 4 px minimum height**
-  (`createEigenSelector`, `minBarH = 4`; from the review). It fires: in the
-  digits plot $\lambda_2$ and $\lambda_3$ (2.8 and 1.7 px) both draw at 4 px
-  and look equal; also $\lambda_3$ in number words (1.1 px) and linked
-  (1.9 px). Said only in a code comment.
 - [ ] **NaN coordinates hidden for 1-2 word plots** (from the review). With
   2 words MDS's 3D z is NaN, and `spinFitZoom`'s `|| 1` turns it into a
   zoom of 1 (3D isn't reachable then). With 1 word (edit box), `_layouts`'
