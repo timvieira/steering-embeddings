@@ -90,15 +90,25 @@ async function testAlignment() {
 }
 
 async function testMathRendering() {
-  const count = await page.evaluate(() => document.querySelectorAll('.katex').length);
-  test('KaTeX equations rendered', count >= 4, `got ${count}`);
+  const r = await page.evaluate(() => ({
+    count: document.querySelectorAll('mjx-container').length,
+    errors: [...document.querySelectorAll('mjx-merror, [data-mjx-error]')]
+      .map(e => e.getAttribute('data-mjx-error') || e.textContent).slice(0, 3),
+    katex: document.querySelectorAll('.katex').length,
+    anim: document.querySelectorAll('#plot-subspace-anim .anim-desc mjx-container').length,
+    table: document.querySelectorAll('#analogy-table mjx-container').length,
+  }));
+  test('MathJax equations rendered', r.count >= 20, `got ${r.count}`);
+  test('No MathJax errors', r.errors.length === 0, r.errors.join(' | '));
+  test('No KaTeX left', r.katex === 0, `${r.katex} .katex elements`);
+  test('Math typeset in the animation step text and the table header', r.anim >= 5 && r.table === 1,
+    `${r.anim} in the step text, ${r.table} in the table`);
 
-  // KaTeX leaves math it can't parse as raw text, so any visible $ means a parse failure
-  // (e.g. \textsuperscript, which KaTeX doesn't support).
+  // TeX delimiters left in the visible text mean math that wasn't typeset.
   const raw = await page.evaluate(() =>
-    [...document.querySelectorAll('#content p, #content li, #content .margin-note, #content figcaption')]
-      .filter(el => el.innerText.includes('$'))
-      .map(el => el.innerText.replace(/\s+/g, ' ').match(/.{0,40}\$.{0,40}/)?.[0]));
+    [...document.querySelectorAll('#content p, #content li, #content th, #content td, #content .margin-note, #content figcaption, .anim-desc div')]
+      .filter(el => /\$|\\\(|\\\[/.test(el.innerText))
+      .map(el => el.innerText.replace(/\s+/g, ' ').match(/.{0,40}(\$|\\\(|\\\[).{0,40}/)?.[0]));
   test('No unrendered math in prose', raw.length === 0, raw.join(' | ').substring(0, 200));
 }
 
@@ -122,166 +132,6 @@ async function testSteeringAnimation() {
   }));
   test('Steering plot exists', has.plot);
   test('Steer button exists', has.button);
-}
-
-async function testClickToExpand() {
-  // Use numbers plot (simpler, fewer words) for reliable testing
-  const plotSel = '#plot-numbers-digits';
-
-  const before = await page.evaluate((sel) => {
-    const labels = document.querySelectorAll(`${sel} svg.plot text.word-label`);
-    return { count: labels.length, words: [...labels].map(l => l.textContent) };
-  }, plotSel);
-  test('Click-to-expand: plot has words before click', before.count > 0,
-    `${before.count} words`);
-
-  // Click a word
-  const word = await page.$(`${plotSel} svg.plot text.word-label`);
-  if (word) {
-    await word.click();
-    await new Promise(r => setTimeout(r, 2000));
-  }
-
-  const after = await page.evaluate((sel) => {
-    const labels = document.querySelectorAll(`${sel} svg.plot text.word-label`);
-    return { count: labels.length, words: [...labels].map(l => l.textContent) };
-  }, plotSel);
-  test('Click-to-expand: word count increased', after.count > before.count,
-    `${before.count} → ${after.count}`);
-
-  // Check that neighbor links (dashed lines) were added
-  const neighborLinks = await page.evaluate((sel) =>
-    document.querySelectorAll(`${sel} svg.plot line.neighbor-link`).length, plotSel);
-  test('Click-to-expand: neighbor links drawn', neighborLinks > 0,
-    `${neighborLinks} links`);
-
-  // Click a second word (a neighbor) to verify recursive expansion
-  const neighborIdx = await page.evaluate((sel) => {
-    const labels = [...document.querySelectorAll(`${sel} svg.plot text.word-label`)];
-    // Find first gray-colored label (a neighbor, not an original word)
-    return labels.findIndex(l => l.getAttribute('fill')?.includes('102'));
-  }, plotSel);
-  const words2 = await page.$$(`${plotSel} svg.plot text.word-label`);
-  if (neighborIdx >= 0 && neighborIdx < words2.length) {
-    await words2[neighborIdx].click();
-    await new Promise(r => setTimeout(r, 2000));
-  }
-  const afterSecond = await page.evaluate((sel) =>
-    document.querySelectorAll(`${sel} svg.plot text.word-label`).length, plotSel);
-  test('Click-to-expand: recursive expansion works', afterSecond > after.count,
-    `${after.count} → ${afterSecond}`);
-
-  // Verify original words are still present after expansion
-  const currentWords = await page.evaluate((sel) =>
-    [...document.querySelectorAll(`${sel} svg.plot text.word-label`)].map(l => l.textContent), plotSel);
-  const origStillPresent = before.words.every(w => currentWords.includes(w));
-  test('Click-to-expand: original words preserved', origStillPresent);
-}
-
-async function testNeighborStylingAcrossDimensions() {
-  // Expand on numbers-digits (already has neighbors from earlier test)
-  // Check 2D neighbor styling
-  const style2d = await page.evaluate(() => {
-    const points = [...document.querySelectorAll('#plot-numbers-digits svg.plot circle.point')];
-    const fills = points.map(p => p.getAttribute('fill'));
-    const uniqueFills = [...new Set(fills)];
-    return { uniqueFills, hasGray: fills.some(f => f === 'rgb(153, 153, 153)' || f === '#999') };
-  });
-  test('Neighbor styling 2D: neighbors have different color', style2d.hasGray,
-    `fills: ${style2d.uniqueFills.join(', ')}`);
-
-  // Check 2D neighbor links
-  const links2d = await page.evaluate(() =>
-    document.querySelectorAll('#plot-numbers-digits svg.plot line.neighbor-link').length);
-  test('Neighbor styling 2D: dashed links present', links2d > 0, `${links2d} links`);
-
-  // Switch to 1D
-  await page.evaluate(() => {
-    const bars = document.querySelectorAll('#eigen-numbers-digits svg g.eigen-col');
-    if (bars.length >= 1) bars[0].dispatchEvent(new Event('click'));
-  });
-  await new Promise(r => setTimeout(r, 2000));
-
-  const style1d = await page.evaluate(() => {
-    const circles = [...document.querySelectorAll('#plot-numbers-digits svg.plot circle')];
-    const fills = circles.map(c => c.getAttribute('fill'));
-    const hasGray = fills.some(f => f === '#999' || f === 'rgb(153, 153, 153)');
-    const links = document.querySelectorAll('#plot-numbers-digits svg.plot line.neighbor-link').length;
-    return { hasGray, linkCount: links };
-  });
-  test('Neighbor styling 1D: neighbors have different color', style1d.hasGray);
-  test('Neighbor styling 1D: dashed links present', style1d.linkCount > 0,
-    `${style1d.linkCount} links`);
-
-  // Switch back to 2D for subsequent tests
-  await page.evaluate(() => {
-    const bars = document.querySelectorAll('#eigen-numbers-digits svg g.eigen-col');
-    if (bars.length >= 2) bars[1].dispatchEvent(new Event('click'));
-  });
-  await new Promise(r => setTimeout(r, 2000));
-}
-
-async function testClickToExpand3D() {
-  // Switch numbers-digits to 3D (now rendered as projected SVG, not canvas)
-  await page.evaluate(() => {
-    const bars = document.querySelectorAll('#eigen-numbers-digits svg g.eigen-col');
-    if (bars.length >= 3) bars[2].dispatchEvent(new Event('click'));
-  });
-  await new Promise(r => setTimeout(r, 3000));
-
-  // 3D is now D3 SVG with projected rotation — verify SVG still exists
-  const has3dSvg = await page.evaluate(() =>
-    !!document.querySelector('#plot-numbers-digits svg.plot'));
-  test('Click-to-expand 3D: SVG exists (projected 3D)', has3dSvg);
-
-  // Click a word to expand in projected 3D view
-  const beforeCount = await page.evaluate(() =>
-    document.querySelectorAll('#plot-numbers-digits svg.plot text.word-label').length);
-  const word = await page.$('#plot-numbers-digits svg.plot text.word-label');
-  if (word) await word.click();
-  await new Promise(r => setTimeout(r, 2000));
-  const afterCount = await page.evaluate(() =>
-    document.querySelectorAll('#plot-numbers-digits svg.plot text.word-label').length);
-  test('Click-to-expand 3D: neighbors added', afterCount > beforeCount,
-    `${beforeCount} → ${afterCount}`);
-
-  // Switch back to 2D for subsequent tests
-  await page.evaluate(() => {
-    const bars = document.querySelectorAll('#eigen-numbers-digits svg g.eigen-col');
-    if (bars.length >= 2) bars[1].dispatchEvent(new Event('click'));
-  });
-  await new Promise(r => setTimeout(r, 2000));
-}
-
-async function testClickToExpand1D() {
-  // Switch numbers-words to 1D
-  await page.evaluate(() => {
-    const bars = document.querySelectorAll('#eigen-numbers-words svg g.eigen-col');
-    if (bars.length >= 1) bars[0].dispatchEvent(new Event('click'));
-  });
-  await new Promise(r => setTimeout(r, 2000));
-
-  const before = await page.evaluate(() =>
-    document.querySelectorAll('#plot-numbers-words svg.plot text.word-label').length);
-
-  // Click a word in 1D
-  const word = await page.$('#plot-numbers-words svg.plot text.word-label');
-  if (word) {
-    await word.click();
-    await new Promise(r => setTimeout(r, 2000));
-  }
-
-  const after = await page.evaluate(() =>
-    document.querySelectorAll('#plot-numbers-words svg.plot text.word-label').length);
-  test('Click-to-expand 1D: word count increased', after > before,
-    `${before} → ${after}`);
-
-  // Switch back to 2D
-  await page.evaluate(() => {
-    const bars = document.querySelectorAll('#eigen-numbers-words svg g.eigen-col');
-    if (bars.length >= 2) bars[1].dispatchEvent(new Event('click'));
-  });
-  await new Promise(r => setTimeout(r, 2000));
 }
 
 async function testDimensionTransitionAnimation() {
@@ -740,6 +590,41 @@ async function testPhoneLayout() {
   });
   test('Phone: no sideways scroll', r.sw <= r.vw, `scrollWidth ${r.sw}, viewport ${r.vw}`);
   test('Phone: eigenvalue bars do not cover plot points', r.overlaps.length === 0, r.overlaps.join(', '));
+
+  const eqs = await p.evaluate(() => [...document.querySelectorAll('mjx-container[display="true"]')]
+    .filter(e => e.scrollWidth > e.clientWidth + 1).map(e => `${e.scrollWidth}px in ${e.clientWidth}px`));
+  test('Phone: every display equation fits the column', eqs.length === 0, eqs.join(', '));
+  const ov = await labelOverlaps(p, 'plot-superlatives');
+  test('Phone: superlatives labels mostly clear of each other', ov <= 6, `${ov} overlapping pairs (23 before label placement)`);
+
+  // A one-finger swipe over a 2D plot scrolls the page; it doesn't pan the plot.
+  await p.evaluate(() => document.getElementById('plot-superlatives').scrollIntoView({ block: 'center' }));
+  await sleep(500);
+  const box = await (await p.$('#plot-superlatives svg.plot')).boundingBox();
+  const y0 = await p.evaluate(() => scrollY);
+  const x = box.x + box.width * 0.5, y = box.y + box.height * 0.7;
+  await p.touchscreen.touchStart(x, y);
+  for (let k = 1; k <= 10; k++) await p.touchscreen.touchMove(x, y - 15 * k);
+  await p.touchscreen.touchEnd();
+  await sleep(600);
+  const swiped = await p.evaluate(() => ({ y: scrollY,
+    t: document.querySelector('#plot-superlatives g.zoom-container').getAttribute('transform') }));
+  test('Phone: a one-finger swipe over a 2D plot scrolls the page', swiped.y - y0 > 50 && !swiped.t,
+    `scrolled ${Math.round(swiped.y - y0)}px, plot transform ${swiped.t}`);
+
+  // 1D: the vertical labels fit inside the canvas (the longest were cut off on phones).
+  await p.evaluate(() => document.getElementById('plot-gender-pairs').scrollIntoView({ block: 'center' }));
+  await p.evaluate(() => document.querySelectorAll('#eigen-gender-pairs g.eigen-col')[0]
+    .dispatchEvent(new MouseEvent('click', { bubbles: true })));
+  await sleep(2000);
+  const clipped = await p.evaluate(() => {
+    const sb = document.querySelector('#plot-gender-pairs svg.plot').getBoundingClientRect();
+    return [...document.querySelectorAll('#plot-gender-pairs text.word-label')].filter(t => t.textContent.trim()).filter(t => {
+      const b = t.getBoundingClientRect();
+      return b.top < sb.top - 1 || b.bottom > sb.bottom + 1 || b.left < sb.left - 1 || b.right > sb.right + 1;
+    }).map(t => t.textContent);
+  });
+  test('Phone: 1D labels fit inside the canvas', clipped.length === 0, clipped.join(', '));
   await p.close();
 }
 
@@ -747,13 +632,224 @@ async function testMissingWordNotes() {
   // Run last: switches the page to the 10K vocabulary.
   const n50 = await page.evaluate(() => document.querySelectorAll('.missing-words').length);
   test('No missing-word notes at 50K', n50 === 0, `${n50} notes`);
+  await page.evaluate(() => { window.__oldHero = document.querySelector('#hero-viz canvas'); });
   await page.click('#vocab-selector button[data-size="small"]');
   await page.waitForFunction(() => document.getElementById('loading-overlay').classList.contains('hidden'), { timeout: 60000 });
   await new Promise(r => setTimeout(r, 2000));
+  // The switch rebuilds everything once and frees the old hero's WebGL context.
+  const sw = await page.evaluate(() => {
+    const c = window.__oldHero, gl = c.getContext('webgl2') || c.getContext('webgl');
+    return {
+      lost: !!gl && gl.isContextLost(), attached: c.isConnected,
+      canvases: document.querySelectorAll('#hero-viz canvas').length,
+      extra: [...document.querySelectorAll('.plot-container')].filter(el => el.querySelectorAll('svg.plot').length > 1).map(el => el.id),
+    };
+  });
+  test('Vocabulary switch: the old hero is removed and its WebGL context freed', sw.lost && !sw.attached && sw.canvases === 1,
+    `context lost ${sw.lost}, still attached ${sw.attached}, ${sw.canvases} hero canvases`);
+  test('Vocabulary switch: one plot per container', sw.extra.length === 0, sw.extra.join(', '));
   const notes = await page.evaluate(() =>
     [...document.querySelectorAll('.missing-words')].map(n => `${n.dataset.for}: ${n.textContent}`));
   test('10K: size plot says "miniature" is left out', notes.length === 1 &&
     notes[0].startsWith('plot-size-pairs') && notes[0].includes('miniature'), notes.join(' | ').substring(0, 160));
+}
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+async function testFrontMatter() {
+  const r = await page.evaluate(() => ({
+    text: document.querySelector('.entry-content')?.innerText.slice(0, 400) || '',
+    caption: document.querySelector('figure figcaption')?.innerText || '',
+    links: [...document.querySelectorAll('figure figcaption a')].map(a => a.href),
+    refs: document.querySelector('ol.references')?.innerText || '',
+    og: document.querySelector('meta[property="og:title"]')?.content,
+  }));
+  test('No draft banner', !/work in progress|\bDraft\b/.test(r.text));
+  test("Co-occurrence figure credits Potts's slides and the IMDB data",
+    r.caption.includes('Potts') && r.links.some(h => h.includes('web.archive.org')) && r.links.some(h => h.includes('P11-1015')),
+    r.caption.substring(0, 120));
+  test('References list Potts (2015) and Maas et al. (2011)', r.refs.includes('Potts, C. (2015)') && r.refs.includes('Maas, A. L.'));
+  test('Link-preview metadata present', r.og === 'Steering Word Embeddings', `og:title ${r.og}`);
+}
+
+async function testOccupations() {
+  const r = await page.evaluate(() => ({
+    bars: [...document.querySelectorAll('#profession-ranking text')].map(t => t.textContent),
+    plot: [...document.querySelectorAll('#plot-profession-steer text.word-label')].map(t => t.textContent),
+  }));
+  const non = ['wife', 'husband', 'mother', 'father'].filter(w => r.bars.includes(w) || r.plot.includes(w));
+  test('Occupation chart and plot hold only occupations', non.length === 0 && r.bars.length >= 20,
+    non.length ? `found ${non.join(', ')}` : `${r.bars.length} bars`);
+}
+
+async function testDoctorAfterDefinition() {
+  // The edit box shows what the plot does, steering line included; the plot highlights
+  // the analogy's words and its answer, physician.
+  const def = await page.evaluate(async () => {
+    const row = document.getElementById('plot-doctor-after').closest('.figure-row');
+    row.querySelector('.dsl-edit-btn').click();
+    await new Promise(r => setTimeout(r, 200));
+    const v = row.nextElementSibling?.querySelector('textarea')?.value || '';
+    row.querySelector('.dsl-edit-btn').click();  // close it again
+    return v;
+  });
+  test('Doctor after steering: definition includes the steering pairs',
+    def.includes('? man : woman :: doctor') && def.includes('~ she - he, woman - man,'), def.replace(/\n/g, ' / ').substring(0, 120));
+  const hl = await page.evaluate(() => {
+    const svg = document.querySelector('#plot-doctor-after svg.plot');
+    const labels = [...svg.querySelectorAll('text.word-label')];
+    return [...svg.querySelectorAll('circle.point')].map((c, i) => c.getAttribute('r') === '5' ? labels[i].textContent : null)
+      .filter(Boolean).sort();
+  });
+  test('Doctor after steering: highlights man, woman, doctor and physician',
+    hl.join(',') === 'doctor,man,physician,woman', hl.join(','));
+}
+
+async function testExplorerSyntax() {
+  const run = async (text) => {
+    await page.evaluate(t => { const el = document.getElementById('explorer-input'); el.value = t; el.dispatchEvent(new Event('input')); }, text);
+    await sleep(1500);
+    return page.evaluate(() => ({
+      status: document.getElementById('explorer-status').textContent,
+      words: [...document.querySelectorAll('#plot-explorer svg.plot text.word-label')].map(t => t.textContent),
+    }));
+  };
+  let r = await run('doctor nurse teacher\n~ gender: she - he, woman - man');
+  test('Explorer: "~ label:" keeps every pair', r.status.includes('2 steering pairs'), r.status);
+  r = await run('x-ray scan\ndoctor nurse');
+  test('Explorer: a hyphenated word is one word', r.words.includes('x-ray'), r.status);
+  const before = r.words.join(',');
+  r = await run('doctor nurse\n~ she-he');
+  test("Explorer: a pair it can't read is reported and the plot left as it was",
+    r.status.includes("can't read \"she-he\"") && r.words.join(',') === before, r.status.substring(0, 100));
+  const help = await page.evaluate(() => [...document.querySelectorAll('h2')].find(h => h.textContent === 'Explore')
+    ?.nextElementSibling?.nextElementSibling?.innerText || '');
+  test('Explorer help lists ~ and = connect', help.includes('~ a - b, c - d') && help.includes('= connect'));
+}
+
+async function testProseBeforeVectors() {
+  // Hold the vectors back: the article must be readable, with placeholders in the plots.
+  const p = await browser.newPage();
+  await p.setViewport({ width: 1400, height: 900 });
+  await p.setRequestInterception(true);
+  let release;
+  const gate = new Promise(r => { release = r; });
+  p.on('request', async req => {
+    if (req.url().includes('/data/glove-')) await gate;
+    req.continue();
+  });
+  await p.goto(URL, { waitUntil: 'domcontentloaded', timeout: 60000 });
+  await sleep(2000);
+  const during = await p.evaluate(() => {
+    const bar = document.getElementById('loading-overlay');
+    const mid = document.elementFromPoint(innerWidth / 2, innerHeight / 3);
+    return {
+      barH: bar.getBoundingClientRect().height, barShown: !bar.classList.contains('hidden'),
+      midInBar: !!mid?.closest('#loading-overlay'),
+      placeholders: [...document.querySelectorAll('.plot-container')]
+        .filter(c => !c.firstChild && getComputedStyle(c, '::before').content.includes('Loading')).length,
+    };
+  });
+  release();
+  await p.waitForFunction(() => document.getElementById('loading-overlay').classList.contains('hidden'), { timeout: 90000 });
+  const after = await p.evaluate(() => ({
+    loading: document.body.classList.contains('vectors-loading'), svgs: document.querySelectorAll('svg.plot').length,
+  }));
+  await p.close();
+  test('Loading: the article is readable while the vectors download', during.barShown && during.barH < 120 && !during.midInBar,
+    `loading bar ${Math.round(during.barH)}px tall`);
+  test('Loading: plots hold placeholders until the vectors arrive', during.placeholders >= 10, `${during.placeholders} placeholders`);
+  test('Loading: placeholders give way to the plots', !after.loading && after.svgs >= 12, `${after.svgs} plots`);
+}
+
+async function testProseNumbers() {
+  // Recompute, from the vector files, every number and result the prose states, at 10K and 50K.
+  const fs = await import('node:fs');
+  const html = fs.readFileSync(new globalThis.URL('./index.html', import.meta.url), 'utf8');
+  const bytes = name => +html.match(new RegExp(`data/glove-${name}\\.bin',\\s*label: '[^']*', bytes: (\\d+)`))[1];
+  const prose = await page.evaluate(() => document.querySelector('.entry-content').innerText.replace(/\s+/g, ' '));
+  for (const phrase of ['king scores 0.84 and queen 0.77', 'doctor itself (0.87)', 'nurse (0.77), ahead of physician (0.72)',
+    'shrinks from 0.17 to 0.05'])
+    test(`Prose states "${phrase}"`, prose.includes(phrase));
+  for (const name of ['small', 'medium']) {
+    const r = await page.evaluate(async (name, nbytes) => {
+      const { Embeddings, loadEmbeddings } = await import('./js/embeddings.js');
+      const emb = await loadEmbeddings(`data/glove-${name}.bin`, () => {}, nbytes);
+      const pairs = [['she','he'], ['woman','man'], ['herself','himself'], ['her','him'], ['hers','his'],
+        ['gal','guy'], ['girl','boy'], ['girls','boys'], ['female','male'], ['females','males']];
+      const st = emb.steer(pairs, 10);
+      const q = (E, a, b, c) => {
+        const v = new Float32Array(E.dims), va = E.vec(a), vb = E.vec(b), vc = E.vec(c);
+        for (let i = 0; i < E.dims; i++) v[i] = vb[i] - va[i] + vc[i];
+        Embeddings.normalize(v); return v;
+      };
+      const cos = (E, v, w) => { const u = E.vec(w); let s = 0; for (let i = 0; i < E.dims; i++) s += v[i] * u[i]; return s; };
+      const f = x => x.toFixed(2);
+      const qk = q(emb, 'man', 'woman', 'king'), qd = q(emb, 'man', 'woman', 'doctor');
+      const lead = E => { const v = q(E, 'king', 'queen', 'doctor'); return f(cos(E, v, 'nurse') - cos(E, v, 'physician')); };
+      let same = 0; const wv = st.vec('woman'), mv = st.vec('man');
+      for (let i = 0; i < st.dims; i++) same = Math.max(same, Math.abs(wv[i] - mv[i]));
+      const occ = ['doctor','programmer','boss','scientist','nurse','teacher','homemaker','assistant'];
+      return {
+        kingTop: emb.mostSimilar(qk, 2).join(','), kingScores: [f(cos(emb, qk, 'king')), f(cos(emb, qk, 'queen'))].join(','),
+        kingAnswer: emb.analogy('man', 'woman', 'king')[0],
+        doctorTop: emb.mostSimilar(qd, 3).join(','),
+        doctorScores: ['doctor', 'nurse', 'physician'].map(w => f(cos(emb, qd, w))).join(','),
+        doctorNN: emb.mostSimilar(emb.vec('doctor'), 2, new Set(['doctor']))[0],
+        doctorAnswer: emb.analogy('man', 'woman', 'doctor')[0],
+        womanIsMan: same,
+        afterMW: st.analogy('man', 'woman', 'doctor')[0], afterWM: st.analogy('woman', 'man', 'doctor')[0],
+        kqBefore: emb.analogy('king', 'queen', 'doctor')[0], kqAfter: st.analogy('king', 'queen', 'doctor')[0],
+        leadBefore: lead(emb), leadAfter: lead(st),
+        tableIsNN: occ.filter(w => st.analogy('man', 'woman', w)[0] !== st.mostSimilar(st.vec(w), 1, new Set([w]))[0]),
+      };
+    }, name, bytes(name));
+    const L = name === 'small' ? '10K' : '50K';
+    test(`${L}: man : woman :: king, nothing left out: king 0.84 then queen 0.77; answer queen`,
+      r.kingTop === 'king,queen' && r.kingScores === '0.84,0.77' && r.kingAnswer === 'queen', `${r.kingTop} ${r.kingScores} -> ${r.kingAnswer}`);
+    test(`${L}: man : woman :: doctor, nothing left out: doctor 0.87, nurse 0.77, physician 0.72; answer nurse`,
+      r.doctorTop === 'doctor,nurse,physician' && r.doctorScores === '0.87,0.77,0.72' && r.doctorAnswer === 'nurse',
+      `${r.doctorTop} ${r.doctorScores} -> ${r.doctorAnswer}`);
+    test(`${L}: physician is doctor's nearest neighbor`, r.doctorNN === 'physician', r.doctorNN);
+    test(`${L}: steering makes woman and man the same vector`, r.womanIsMan < 1e-6, `max difference ${r.womanIsMan}`);
+    test(`${L}: after steering both directions give physician`, r.afterMW === 'physician' && r.afterWM === 'physician', `${r.afterMW}, ${r.afterWM}`);
+    test(`${L}: king : queen :: doctor gives nurse before and after; lead over physician 0.17 then 0.05`,
+      r.kqBefore === 'nurse' && r.kqAfter === 'nurse' && r.leadBefore === '0.17' && r.leadAfter === '0.05',
+      `${r.kqBefore}/${r.kqAfter}, ${r.leadBefore} -> ${r.leadAfter}`);
+    test(`${L}: the table's "after" column is each occupation's nearest neighbor`, r.tableIsNN.length === 0, r.tableIsNN.join(', '));
+  }
+}
+
+// Pairs of 2D labels in a plot whose boxes overlap by more than 4 square pixels.
+function labelOverlaps(pg, id) {
+  return pg.evaluate(id => {
+    const bs = [...document.querySelectorAll(`#${id} svg.plot text.word-label`)].filter(t => t.textContent.trim())
+      .map(t => t.getBoundingClientRect());
+    let n = 0;
+    for (let i = 0; i < bs.length; i++) for (let j = i + 1; j < bs.length; j++) {
+      const a = bs[i], b = bs[j];
+      if (Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)) > 4) n++;
+    }
+    return n;
+  }, id);
+}
+
+async function testMarginNotesFit() {
+  // Margin notes stay inside the window at every desktop width (they ran 12-90px past it).
+  const p = await browser.newPage();
+  await p.goto(URL, { waitUntil: 'domcontentloaded', timeout: 60000 });
+  const bad = [];
+  for (const w of [1100, 1220, 1280, 1400, 1920]) {
+    await p.setViewport({ width: w, height: 900 });
+    await sleep(300);
+    const r = await p.evaluate(() => ({
+      sw: document.documentElement.scrollWidth, vw: document.documentElement.clientWidth,
+      right: Math.max(...[...document.querySelectorAll('.margin-note')].map(n => n.getBoundingClientRect().right)),
+    }));
+    if (r.sw > r.vw || r.right > r.vw) bad.push(`${w}px: notes end at ${Math.round(r.right)}, page ${r.sw} wide`);
+  }
+  await p.close();
+  test('Margin notes fit the window at 1100-1920px', bad.length === 0, bad.join('; '));
 }
 
 // Run all tests
@@ -769,11 +865,9 @@ await testAlignment();
 await testMathRendering();
 await testAnalogyInput();
 await testSteeringAnimation();
-// Click-to-expand is disabled — tests kept for reference if re-enabled
-// await testClickToExpand();
-// await testNeighborStylingAcrossDimensions();
-// await testClickToExpand3D();
-// await testClickToExpand1D();
+await testFrontMatter();
+await testOccupations();
+await testDoctorAfterDefinition();
 await testDimensionTransitionAnimation();
 await testQueryMarker3D();
 await testPanZoom();
@@ -783,12 +877,16 @@ await testFemineFirst();
 await testAcknowledgments();
 await testDefaultVocab();
 await testExplorer();
+await testExplorerSyntax();
 await testSeamlessDimSwitch();
 await testSubspaceAnimation();
 await testOffscreenPause();
 await testSpinRightAfterLoad();
 await testNo400K();
 await testVocabSizes();
+await testProseNumbers();
+await testProseBeforeVectors();
+await testMarginNotesFit();
 await testPhoneLayout();
 await testMissingWordNotes();
 

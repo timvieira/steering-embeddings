@@ -91,13 +91,15 @@ function arrowHeadPath(x1, y1, x2, y2, sw) {
   return `M${tx},${ty}L${bx - uy * hw},${by + ux * hw}L${bx + uy * hw},${by - ux * hw}Z`;
 }
 
-// Pan + zoom for 1D/2D plots (3D uses drag-to-orbit instead).
+// Pan + zoom for 1D/2D plots (3D uses drag-to-orbit instead). On a touch screen one finger
+// scrolls the page as it would anywhere else; two fingers pan and pinch the plot.
 function attachPanZoom(svg) {
   const zoomG = svg.select('g.zoom-container');
   const zoom = d3.zoom()
     .scaleExtent([0.5, 5])
     .filter((event) => {
       if (event.type === 'wheel') return true;
+      if (event.type.startsWith('touch')) return event.touches.length >= 2;
       if (event.type === 'mousedown' || event.type === 'pointerdown') {
         const tag = event.target.tagName;
         return tag !== 'circle' && tag !== 'text';
@@ -106,11 +108,15 @@ function attachPanZoom(svg) {
     })
     .on('zoom', (event) => { zoomG.attr('transform', event.transform); });
   svg.call(zoom);
+  // The browser scrolls the page for one finger; it doesn't pinch-zoom the page over the
+  // plot, so a two-finger pinch reaches d3.zoom.
+  svg.style('touch-action', 'pan-x pan-y');
 }
 
 // In 3D, drag orbits and the wheel scrolls the page: remove pan/zoom and ease out any pan.
 function detachPanZoom(svg) {
   svg.on('.zoom', null);
+  svg.style('touch-action', null);
   const zoomG = svg.select('g.zoom-container');
   if (zoomG.attr('transform')) {
     zoomG.transition().duration(SWITCH_MS).ease(smooth).attr('transform', 'translate(0,0) scale(1)');
@@ -211,6 +217,14 @@ class DimView {
 
   // Redraw the current state (e.g. after label widths change).
   redraw() { if (this.state) this.draw(this.state); }
+
+  // Stop for good (the plot was rebuilt or removed): no more frames, timers or observers.
+  destroy() {
+    this.stop();
+    clearTimeout(this._resume);
+    if (this._io) this._io.disconnect();
+    this._io = null;
+  }
 
   // Whether a frame is scheduled (spinning or switching): it will redraw on its own.
   get running() { return this._raf !== null; }
@@ -380,485 +394,6 @@ function createEigenSelector(container, eigenvalues, activeDims, onChange) {
 
 
 /**
- * 2D scatter plot with arrows using D3 SVG.
- */
-function render2D(container, words, coords, arrows, options = {}) {
-  const containerEl = typeof container === 'string' ? document.getElementById(container) : container;
-  const defaultW = getResponsiveWidth(containerEl);
-  const {
-    highlights = [], crossGroupLines = [], width = defaultW, height = Math.round(defaultW * 0.55),
-    neighborWords = new Set(), neighborLinks = [],
-    animate = false, prevCoords = null, prevWords = null,
-    fixedDomain = null,  // optional: [min, max] for both axes (for stable transitions)
-    fixedDomainX = null, // optional: separate X domain (overrides fixedDomain)
-    fixedDomainY = null, // optional: separate Y domain (overrides fixedDomain)
-    disableZoom = false,  // true in 3D mode (orbit handles interaction)
-    hiddenPoints = new Set(),  // indices of points to hide (no circle or label)
-    queryPoints = new Set(),   // indices of analogy query points (× marker)
-  } = options;
-  // Detect 1D mode early: all y-coords are ~0 (set by _getCoords2D for dims===1)
-  const is1D = coords.every(c => Math.abs(c[1]) < 1e-9);
-  const margin = { top: is1D ? 40 : 0, right: 10, bottom: is1D ? 40 : 0, left: 10 };
-  const w = width - margin.left - margin.right;
-  const h = height - margin.top - margin.bottom;
-  const dur = animate ? 600 : 0;
-  const highlightSet = new Set(highlights);
-
-  // Scales — support separate X/Y domains for equal-aspect mode
-  let xScale, yScale;
-  const domX = fixedDomainX || fixedDomain;
-  const domY = fixedDomainY || fixedDomain;
-  if (domX || domY) {
-    xScale = d3.scaleLinear().domain(domX || [-1.15, 1.15]).range([0, w]);
-    yScale = d3.scaleLinear().domain(domY || [-1.15, 1.15]).range([h, 0]);
-  } else {
-    const xs = coords.map(c => c[0]);
-    const ys = coords.map(c => c[1]);
-    const pad = 0.1;
-    const xRange = [Math.min(...xs), Math.max(...xs)];
-    const yRange = [Math.min(...ys), Math.max(...ys)];
-    const xPad = (xRange[1] - xRange[0]) * pad || 0.1;
-    const yPad = (yRange[1] - yRange[0]) * pad || 0.1;
-    xScale = d3.scaleLinear().domain([xRange[0] - xPad, xRange[1] + xPad]).range([0, w]);
-    yScale = d3.scaleLinear().domain([yRange[0] - yPad, yRange[1] + yPad]).range([h, 0]);
-  }
-
-  // Map previous words to their old MDS coords for animation start positions
-  const prevWordIdx = prevWords ? new Map(prevWords.map((ww, i) => [ww, i])) : null;
-  function startXY(i) {
-    if (!animate) return [xScale(coords[i][0]), yScale(coords[i][1])];
-    if (prevCoords && prevWordIdx) {
-      const pi = prevWordIdx.get(words[i]);
-      if (pi !== undefined) {
-        // Existing word: start at old position mapped through new scale
-        return [xScale(prevCoords[pi][0]), yScale(prevCoords[pi][1])];
-      }
-      // New word: start at parent's final position
-      const link = neighborLinks.find(l => l.child === i);
-      if (link) {
-        return [xScale(coords[link.parent][0]), yScale(coords[link.parent][1])];
-      }
-    }
-    return [xScale(coords[i][0]), yScale(coords[i][1])];
-  }
-
-  // Unique container ID for arrow marker references
-  const cid = container.id || 'plot';
-
-  // Reuse SVG for animated updates, otherwise rebuild
-  let svg = d3.select(container).select('svg.plot');
-  let g;
-  if (svg.empty() || !animate) {
-    d3.select(container).selectAll('svg.plot').remove();
-    svg = d3.select(container).append('svg')
-      .attr('class', 'plot')
-      .attr('width', width).attr('height', height);
-    const defs = svg.append('defs');
-    for (const [suffix, color] of [['', COLORS.arrow], ['-red', COLORS.highlight]]) {
-      defs.append('marker')
-        .attr('id', `arrow${suffix}-${cid}`)
-        .attr('viewBox', '0 0 10 10')
-        .attr('refX', 8).attr('refY', 5)
-        .attr('markerWidth', 6).attr('markerHeight', 6)
-        .attr('orient', 'auto')
-        .append('path').attr('d', 'M 0 0 L 10 5 L 0 10 Z').attr('fill', color);
-    }
-    // Zoom container wraps the main group so pan/zoom transforms apply to all content
-    const zoomG = svg.append('g').attr('class', 'zoom-container');
-    g = zoomG.append('g').attr('class', 'main')
-      .attr('transform', `translate(${margin.left},${margin.top})`);
-
-    // Pan + zoom via d3.zoom — but NOT in 3D mode (orbit handles drag there)
-    if (!disableZoom) attachPanZoom(svg);
-    svg.style('cursor', 'grab');
-    svg.on('mousedown.cursor', () => svg.style('cursor', 'grabbing'));
-    svg.on('mouseup.cursor', () => svg.style('cursor', 'grab'));
-  } else {
-    g = svg.select('g.main');
-    // If switching to 3D on a reused SVG, remove the D3 zoom that was attached in 2D
-    if (disableZoom) {
-      svg.on('.zoom', null);  // remove all d3.zoom event listeners
-      // Reset the zoom-container transform (pan/zoom may have shifted it)
-      svg.select('g.zoom-container').attr('transform', null);
-    }
-  }
-
-  // --- Neighbor links (dashed lines from parent to child) ---
-  const linkData = neighborLinks.filter(l => l.child < coords.length && l.parent < coords.length);
-  const nlinks = g.selectAll('line.neighbor-link').data(linkData, d => `${d.parent}-${d.child}`);
-  nlinks.exit().remove();
-  const nlinksEnter = nlinks.enter().append('line').attr('class', 'neighbor-link')
-    .attr('stroke', '#ccc').attr('stroke-width', 1).attr('stroke-dasharray', '3,2');
-  nlinksEnter.merge(nlinks).transition().duration(dur)
-    .attr('x1', d => xScale(coords[d.parent][0])).attr('y1', d => yScale(coords[d.parent][1]))
-    .attr('x2', d => xScale(coords[d.child][0])).attr('y2', d => yScale(coords[d.child][1]));
-
-  // --- Cross-group lines ---
-  const cgData = crossGroupLines.filter(([i, j]) => i < coords.length && j < coords.length);
-  const cg = g.selectAll('line.cross-group').data(cgData, d => `cg-${d[0]}-${d[1]}`);
-  cg.exit().remove();
-  const cgEnter = cg.enter().append('line').attr('class', 'cross-group')
-    .attr('stroke', COLORS.crossGroup).attr('stroke-width', 1).attr('stroke-dasharray', '4,3');
-  cgEnter.merge(cg).transition().duration(dur)
-    .attr('x1', d => xScale(coords[d[0]][0])).attr('y1', d => yScale(coords[d[0]][1]))
-    .attr('x2', d => xScale(coords[d[1]][0])).attr('y2', d => yScale(coords[d[1]][1]));
-
-  // --- Arrows ---
-  const arrowData = arrows.filter(a => a.from < coords.length && a.to < coords.length);
-  const arrowSel = g.selectAll('line.arrow').data(arrowData, (d, i) => `a-${d.from}-${d.to}`);
-  arrowSel.exit().remove();
-  const arrowEnter = arrowSel.enter().append('line').attr('class', 'arrow')
-    .attr('stroke-width', d => d.thick ? 2 : 1.5)
-    .attr('stroke', d => d.color === 'red' ? COLORS.highlight : COLORS.arrow)
-    .attr('opacity', d => d.thick ? 0.45 : 1)
-    .attr('marker-end', d => `url(#arrow${d.color === 'red' ? '-red' : ''}-${cid})`);
-  arrowEnter.merge(arrowSel).transition().duration(dur)
-    .attr('x1', d => xScale(coords[d.from][0])).attr('y1', d => yScale(coords[d.from][1]))
-    .attr('x2', d => xScale(coords[d.to][0])).attr('y2', d => yScale(coords[d.to][1]));
-
-  // --- Points (keyed by word for stable enter/update/exit) ---
-  const pointData = coords.map((c, i) => ({ c, i, word: words[i] }));
-  const circles = g.selectAll('circle.point').data(pointData, d => d.word);
-  circles.exit().transition().duration(dur).attr('r', 0).remove();
-  const circlesEnter = circles.enter().append('circle').attr('class', 'point')
-    .attr('cx', d => startXY(d.i)[0])
-    .attr('cy', d => startXY(d.i)[1])
-    .attr('r', 0)
-    .style('cursor', 'pointer');
-  circlesEnter.merge(circles).transition().duration(dur)
-    .attr('cx', d => xScale(d.c[0]))
-    .attr('cy', d => yScale(d.c[1]))
-    .attr('r', d => (hiddenPoints.has(d.i) || queryPoints.has(d.i)) ? 0 : highlightSet.has(d.i) ? 5 : 3.5)
-    .attr('fill', d => highlightSet.has(d.i) ? COLORS.highlight :
-      neighborWords.has(d.word) ? '#999' : COLORS.point);
-
-  // --- Query point markers (× at analogy query positions) ---
-  const queryData = pointData.filter(d => queryPoints.has(d.i));
-  const qmarks = g.selectAll('text.query-marker').data(queryData, d => d.word);
-  qmarks.exit().transition().duration(dur).style('opacity', 0).remove();
-  const qmarksEnter = qmarks.enter().append('text').attr('class', 'query-marker')
-    .attr('text-anchor', 'middle').attr('dominant-baseline', 'central')
-    .attr('font-size', '16px').attr('font-weight', 'bold')
-    .attr('fill', COLORS.highlight).attr('opacity', 0.8)
-    .style('cursor', 'pointer')
-    .text('×');
-  qmarksEnter.merge(qmarks).transition().duration(dur)
-    .attr('x', d => xScale(d.c[0]))
-    .attr('y', d => yScale(d.c[1]));
-
-  // --- Labels (keyed by word) ---
-  // In 1D mode, alternate labels above/below the line (sorted by x) to reduce overlap.
-  // Above: rotate -90° text-anchor:start (text up). Below: rotate 90° text-anchor:start (text down).
-  // All use transform for smooth animated transitions between dimensions.
-  const labelSide = {};  // word → 'above' | 'below'
-  if (is1D) {
-    const sorted = pointData.slice().sort((a, b) => a.c[0] - b.c[0]);
-    sorted.forEach((d, i) => { labelSide[d.word] = i % 2 === 0 ? 'above' : 'below'; });
-  }
-  function labelTransformFor(d) {
-    const lx = xScale(d.c[0]);
-    if (!is1D) return `translate(${lx}, ${yScale(d.c[1]) - 8}) rotate(0)`;
-    const below = labelSide[d.word] === 'below';
-    const ly = yScale(d.c[1]) + (below ? 6 : -6);
-    return `translate(${lx}, ${ly}) rotate(${below ? 90 : -90})`;
-  }
-  const labelAnchor = is1D ? 'start' : 'middle';
-
-  const labels = g.selectAll('text.word-label').data(pointData, d => d.word);
-  labels.exit().transition().duration(dur).style('opacity', 0).remove();
-
-  // Migrate any existing labels from x/y positioning to transform (no visual change)
-  if (animate) {
-    labels.each(function() {
-      const el = d3.select(this);
-      const ox = parseFloat(el.attr('x')) || 0;
-      const oy = parseFloat(el.attr('y')) || 0;
-      if (ox !== 0 || oy !== 0) {
-        el.attr('x', 0).attr('y', 0)
-          .attr('transform', `translate(${ox}, ${oy}) rotate(0)`);
-      }
-    });
-  }
-
-  const labelsEnter = labels.enter().append('text').attr('class', 'word-label')
-    .attr('text-anchor', labelAnchor)
-    .style('opacity', 0)
-    .attr('transform', d => {
-      const [sx, sy] = startXY(d.i);
-      return `translate(${sx}, ${sy - 8}) rotate(0)`;
-    })
-    .text(d => queryPoints.has(d.i) ? d.word.replace(/^\u200B/, '') : d.word);
-  labelsEnter.merge(labels)
-    .attr('text-anchor', labelAnchor)
-    .transition().duration(dur)
-    .attr('transform', d => labelTransformFor(d))
-    .attr('font-size', d => (hiddenPoints.has(d.i) || queryPoints.has(d.i)) ? '13px' : neighborWords.has(d.word) ? '10px' : '11px')
-    .attr('font-weight', 'normal')
-    .attr('font-style', d => (hiddenPoints.has(d.i) || queryPoints.has(d.i)) ? 'italic' : 'normal')
-    .attr('fill', d => (hiddenPoints.has(d.i) || queryPoints.has(d.i)) ? COLORS.highlight : neighborWords.has(d.word) ? '#666' : '#333')
-    .attr('opacity', d => (hiddenPoints.has(d.i) || queryPoints.has(d.i)) ? 0.7 : 1)
-    .style('opacity', 1);
-
-  // --- Click handlers ---
-  if (options.onClick) {
-    g.selectAll('circle.point').style('cursor', 'pointer')
-      .on('click', (event, d) => options.onClick(d.i, d.word));
-    g.selectAll('text.word-label').style('cursor', 'pointer')
-      .on('click', (event, d) => options.onClick(d.i, d.word));
-  }
-}
-
-
-/**
- * 3D scatter plot with arrows using Three.js.
- */
-function render3D(container, words, coords, arrows, options = {}) {
-  const containerEl = typeof container === 'string' ? document.getElementById(container) : container;
-  const defaultW = getResponsiveWidth(containerEl);
-  const { highlights = [], crossGroupLines = [], width = defaultW, height = Math.round(defaultW * 0.72),
-    neighborWords = new Set(), neighborLinks = [] } = options;
-
-  // Clear
-  const el = typeof container === 'string' ? document.getElementById(container) : container;
-  el.querySelectorAll('canvas').forEach(c => c.remove());
-
-  const scene = new THREE.Scene();
-
-  const camera = new THREE.PerspectiveCamera(50, width / height, 0.1, 100);
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-  renderer.setSize(width, height);
-  renderer.domElement.style.border = '1px solid #e0e0e0';
-  renderer.domElement.style.borderRadius = '4px';
-  renderer.domElement.style.cursor = 'grab';
-  renderer.domElement.addEventListener('pointerdown', () => { renderer.domElement.style.cursor = 'grabbing'; });
-  renderer.domElement.addEventListener('pointerup', () => { renderer.domElement.style.cursor = 'grab'; });
-  el.appendChild(renderer.domElement);
-
-  const controls = new THREE.OrbitControls(camera, renderer.domElement);
-  controls.enableDamping = true;
-
-  // Scale coords to fit nicely
-  const flat = coords.flat();
-  const maxAbs = Math.max(...flat.map(Math.abs)) || 1;
-  const scale = 2 / maxAbs;
-
-  const highlightSet = new Set(highlights);
-
-  // Points (store meshes for raycasting)
-  const clickableMeshes = [];
-  for (let i = 0; i < words.length; i++) {
-    const [x, y, z] = coords[i].map(v => v * scale);
-    const isHL = highlightSet.has(i);
-    const isNeighbor = neighborWords.has(words[i]);
-    const pointColor = isHL ? COLORS.highlight : isNeighbor ? '#999' : COLORS.point;
-    const geo = new THREE.SphereGeometry(isHL ? 0.06 : 0.04, 16, 16);
-    const mat = new THREE.MeshBasicMaterial({ color: pointColor });
-    const mesh = new THREE.Mesh(geo, mat);
-    mesh.position.set(x, y, z);
-    mesh.userData = { index: i, word: words[i] };
-    scene.add(mesh);
-    clickableMeshes.push(mesh);
-
-    // Label (sprite)
-    const canvas = document.createElement('canvas');
-    const ctx = canvas.getContext('2d');
-    canvas.width = 512; canvas.height = 128;
-    ctx.font = isNeighbor ? '40px sans-serif' : 'bold 48px sans-serif';
-    ctx.fillStyle = isNeighbor ? '#666' : '#333';
-    ctx.textAlign = 'center';
-    ctx.fillText(words[i], 256, 80);
-    const texture = new THREE.CanvasTexture(canvas);
-    const spriteMat = new THREE.SpriteMaterial({ map: texture });
-    const sprite = new THREE.Sprite(spriteMat);
-    sprite.position.set(x, y + 0.15, z);
-    sprite.scale.set(0.8, 0.2, 1);
-    scene.add(sprite);
-  }
-
-  // Arrows
-  for (const { from, to, color } of arrows) {
-    const c = coords;
-    const start = new THREE.Vector3(...c[from].map(v => v * scale));
-    const end = new THREE.Vector3(...c[to].map(v => v * scale));
-    const dir = new THREE.Vector3().subVectors(end, start);
-    const len = dir.length();
-    if (len === 0) continue;
-
-    const arrowColor = color === 'red' ? COLORS.highlight : COLORS.point;
-    const headLen = Math.min(0.08, len * 0.15);
-    const headWidth = headLen * 0.5;
-    const arrow = new THREE.ArrowHelper(
-      dir.normalize(), start, len, arrowColor, headLen, headWidth
-    );
-    scene.add(arrow);
-  }
-
-  // Neighbor links (dashed lines from parent to child)
-  for (const { parent, child } of neighborLinks) {
-    if (parent >= coords.length || child >= coords.length) continue;
-    const points = [
-      new THREE.Vector3(...coords[parent].map(v => v * scale)),
-      new THREE.Vector3(...coords[child].map(v => v * scale)),
-    ];
-    const geo = new THREE.BufferGeometry().setFromPoints(points);
-    const mat = new THREE.LineDashedMaterial({ color: '#ccc', dashSize: 0.04, gapSize: 0.02 });
-    const line = new THREE.Line(geo, mat);
-    line.computeLineDistances();
-    scene.add(line);
-  }
-
-  // Cross-group lines
-  for (const [i, j] of crossGroupLines) {
-    const points = [
-      new THREE.Vector3(...coords[i].map(v => v * scale)),
-      new THREE.Vector3(...coords[j].map(v => v * scale)),
-    ];
-    const geo = new THREE.BufferGeometry().setFromPoints(points);
-    const mat = new THREE.LineDashedMaterial({
-      color: COLORS.crossGroup, dashSize: 0.05, gapSize: 0.03
-    });
-    const line = new THREE.Line(geo, mat);
-    line.computeLineDistances();
-    scene.add(line);
-  }
-
-  // Camera position
-  camera.position.set(3, 2, 3);
-  camera.lookAt(0, 0, 0);
-
-  // Auto-orbit
-  controls.autoRotate = true;
-  controls.autoRotateSpeed = 1.0;
-
-  // Pause auto-orbit on interaction, resume after 3s
-  let pauseTimeout = null;
-  function pauseOrbit() {
-    controls.autoRotate = false;
-    clearTimeout(pauseTimeout);
-    pauseTimeout = setTimeout(() => { controls.autoRotate = true; }, 3000);
-  }
-  renderer.domElement.addEventListener('pointerdown', pauseOrbit);
-  renderer.domElement.addEventListener('wheel', pauseOrbit);
-
-  // Click-to-expand via raycasting
-  if (options.onClick) {
-    const raycaster = new THREE.Raycaster();
-    const mouse = new THREE.Vector2();
-    let pointerDownPos = null;
-
-    renderer.domElement.addEventListener('pointerdown', (e) => {
-      pointerDownPos = { x: e.clientX, y: e.clientY };
-    });
-
-    renderer.domElement.addEventListener('pointerup', (e) => {
-      // Only treat as click if pointer didn't move much (not a drag)
-      if (!pointerDownPos) return;
-      const dx = e.clientX - pointerDownPos.x;
-      const dy = e.clientY - pointerDownPos.y;
-      if (Math.sqrt(dx * dx + dy * dy) > 5) return;
-
-      const rect = renderer.domElement.getBoundingClientRect();
-      mouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-      mouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
-      raycaster.setFromCamera(mouse, camera);
-      const hits = raycaster.intersectObjects(clickableMeshes);
-      if (hits.length > 0) {
-        const { index, word } = hits[0].object.userData;
-        options.onClick(index, word);
-      }
-    });
-  }
-
-  // Animate
-  let animId = null;
-  function animate() {
-    animId = requestAnimationFrame(animate);
-    controls.update();
-    renderer.render(scene, camera);
-  }
-  animate();
-
-  // Return handle for cleanup and external access
-  return { scene, camera, renderer, controls, el,
-    destroy() { cancelAnimationFrame(animId); renderer.dispose(); clearTimeout(pauseTimeout); }
-  };
-}
-
-
-/**
- * 1D strip plot using D3.
- */
-function render1D(container, words, coords, arrows, options = {}) {
-  const containerEl = typeof container === 'string' ? document.getElementById(container) : container;
-  const defaultW = getResponsiveWidth(containerEl);
-  const { highlights = [], width = defaultW, height = 100, neighborWords = new Set(), neighborLinks = [] } = options;
-  const margin = { top: 0, right: 10, bottom: 0, left: 10 };
-  const w = width - margin.left - margin.right;
-
-  d3.select(container).selectAll('svg.plot').remove();
-
-  const svg = d3.select(container).append('svg')
-    .attr('class', 'plot')
-    .attr('width', width).attr('height', height);
-
-  const zoomG = svg.append('g').attr('class', 'zoom-container');
-  const g = zoomG.append('g')
-    .attr('transform', `translate(${margin.left},${height / 2})`);
-
-  const zoom = d3.zoom()
-    .scaleExtent([0.5, 5])
-    .on('zoom', (event) => { zoomG.attr('transform', event.transform); });
-  svg.call(zoom);
-  svg.style('cursor', 'grab');
-  svg.on('mousedown.cursor', () => svg.style('cursor', 'grabbing'));
-  svg.on('mouseup.cursor', () => svg.style('cursor', 'grab'));
-
-  const xs = coords.map(c => c[0]);
-  const pad = 0.1;
-  const xRange = [Math.min(...xs), Math.max(...xs)];
-  const xPad = (xRange[1] - xRange[0]) * pad || 0.1;
-  const xScale = d3.scaleLinear()
-    .domain([xRange[0] - xPad, xRange[1] + xPad]).range([0, w]);
-
-  const highlightSet = new Set(highlights);
-
-  // Neighbor links (dashed lines from parent to child)
-  const linkData = neighborLinks.filter(l => l.child < coords.length && l.parent < coords.length);
-  g.selectAll('line.neighbor-link').data(linkData).enter().append('line')
-    .attr('class', 'neighbor-link')
-    .attr('x1', d => xScale(coords[d.parent][0])).attr('y1', 0)
-    .attr('x2', d => xScale(coords[d.child][0])).attr('y2', 0)
-    .attr('stroke', '#ccc').attr('stroke-width', 1).attr('stroke-dasharray', '3,2');
-
-  const pointData = coords.map((c, i) => ({ c, i, word: words[i] }));
-
-  g.selectAll('circle')
-    .data(pointData)
-    .enter().append('circle')
-    .attr('cx', d => xScale(d.c[0]))
-    .attr('cy', 0)
-    .attr('r', d => highlightSet.has(d.i) ? 5 : 3)
-    .attr('fill', d => highlightSet.has(d.i) ? COLORS.highlight :
-      neighborWords.has(d.word) ? '#999' : COLORS.point)
-    .style('cursor', options.onClick ? 'pointer' : 'default')
-    .on('click', options.onClick ? (event, d) => { event.stopPropagation(); options.onClick(d.i, d.word); } : null);
-
-  g.selectAll('text.word-label')
-    .data(pointData)
-    .enter().append('text')
-    .attr('class', 'word-label')
-    .attr('x', d => xScale(d.c[0]))
-    .attr('y', -12)
-    .attr('text-anchor', 'middle')
-    .style('cursor', options.onClick ? 'pointer' : 'default')
-    .on('click', options.onClick ? (event, d) => { event.stopPropagation(); options.onClick(d.i, d.word); } : null)
-    .attr('font-size', d => neighborWords.has(d.word) ? '10px' : '11px')
-    .attr('fill', d => neighborWords.has(d.word) ? '#666' : '#333')
-    .text(d => d.word);
-}
-
-
-/**
  * Main visualization wrapper with MDS dimension switching.
  */
 class EmbeddingViz {
@@ -875,12 +410,6 @@ class EmbeddingViz {
     this.queryPoints = config.queryPoints || new Set();
     this.connectGroups = config.connectGroups || false;
     this.dims = config.initialDims || 2;
-    this.searchEmb = config.searchEmb || config.emb;  // full vocab for neighbor search
-    this.equalAspect = config.equalAspect !== undefined ? config.equalAspect : true;
-    this.neighborWords = new Set();   // words added via click expansion
-    this.neighborLinks = [];          // { parent, child } index pairs
-    this._prevCoords = null;
-    this._prevWords = null;
 
     // Compute MDS at all dimensions
     this.mdsData = computeAllMDS(this.emb, this.words);
@@ -959,10 +488,11 @@ class EmbeddingViz {
     const ex = (ax || 1) * (1 + pad), ey = (ay || 1) * (1 + pad);
     // 2D canvas fits the data's aspect ratio, within 0.3-0.65 of the width
     const H2 = Math.max(Math.round(plotW * 0.3), Math.min(Math.round(plotW * 0.65), Math.round(innerW * ey / ex)));
+    // 1D canvas height; _measureLabels raises it to fit the longest vertical label.
     const H1 = Math.min(160, Math.round(plotW * 0.25));
     const px = Math.min(innerW / (2 * ex), H2 / (2 * ey));
     const k3 = spinFitZoom(L.P3, innerW / (2 * px), H2 / (2 * px));
-    return { plotW, innerW, H1, H2, px, k3 };
+    return { plotW, innerW, H1, H1base: H1, H2, px, k3 };
   }
 
   // Build the SVG once; _draw positions everything for a view state.
@@ -971,7 +501,7 @@ class EmbeddingViz {
     const G = this._geom;
     const n = this.words.length;
     const highlightSet = new Set(this.highlights);
-    const hidden = this.hiddenPoints, query = this.queryPoints, nb = this.neighborWords;
+    const hidden = this.hiddenPoints, query = this.queryPoints;
     d3.select(el).selectAll('svg.plot').remove();
     const svg = d3.select(el).append('svg')
       .attr('class', 'plot').attr('width', G.plotW).attr('height', G.H2)
@@ -981,10 +511,6 @@ class EmbeddingViz {
     const g = svg.append('g').attr('class', 'zoom-container')
       .append('g').attr('class', 'main').attr('transform', 'translate(10,0)');
 
-    g.selectAll('line.neighbor-link')
-      .data(this.neighborLinks.filter(l => l.child < n && l.parent < n)).enter().append('line')
-      .attr('class', 'neighbor-link')
-      .attr('stroke', '#ccc').attr('stroke-width', 1).attr('stroke-dasharray', '3,2');
     g.selectAll('line.cross-group')
       .data(this.crossGroupLines.filter(([i, j]) => i < n && j < n)).enter().append('line')
       .attr('class', 'cross-group')
@@ -1008,7 +534,7 @@ class EmbeddingViz {
     g.selectAll('circle.point').data(pointData).enter().append('circle')
       .attr('class', 'point')
       .attr('r', d => (hidden.has(d.i) || query.has(d.i)) ? 0 : highlightSet.has(d.i) ? 5 : 3.5)
-      .attr('fill', d => highlightSet.has(d.i) ? COLORS.highlight : nb.has(d.word) ? '#999' : COLORS.point)
+      .attr('fill', d => highlightSet.has(d.i) ? COLORS.highlight : COLORS.point)
       .style('cursor', 'pointer');
 
     g.selectAll('text.query-marker').data(pointData.filter(d => query.has(d.i))).enter().append('text')
@@ -1023,9 +549,9 @@ class EmbeddingViz {
     g.selectAll('text.word-label').data(pointData).enter().append('text')
       .attr('class', 'word-label')
       .attr('text-anchor', 'middle')
-      .attr('font-size', d => special(d) ? '13px' : nb.has(d.word) ? '10px' : '11px')
+      .attr('font-size', d => special(d) ? '13px' : '11px')
       .attr('font-style', d => special(d) ? 'italic' : 'normal')
-      .attr('fill', d => special(d) ? COLORS.highlight : nb.has(d.word) ? '#666' : '#333')
+      .attr('fill', d => special(d) ? COLORS.highlight : '#333')
       .attr('opacity', d => special(d) ? 0.7 : 1)
       .text(d => query.has(d.i) ? d.word.replace(/^​/, '') : d.word);
 
@@ -1033,7 +559,7 @@ class EmbeddingViz {
     this._sel = {
       svg, circles: g.selectAll('circle.point'), qmarks: g.selectAll('text.query-marker'),
       labels: g.selectAll('text.word-label'), arrows: g.selectAll('line.arrow'),
-      heads: g.selectAll('path.arrow-head'), nlinks: g.selectAll('line.neighbor-link'),
+      heads: g.selectAll('path.arrow-head'),
       cross: g.selectAll('line.cross-group'), H: null,
     };
     this._labelSide = new Array(n);
@@ -1043,12 +569,76 @@ class EmbeddingViz {
     return svg;
   }
 
-  // Label widths, for placing the vertical 1D labels (re-measured once web fonts load).
+  // Label widths, for placing the vertical 1D labels and the 2D labels (re-measured once
+  // web fonts load).
   _measureLabels() {
     const lens = new Array(this.words.length).fill(0);
     d3.select(this._el()).selectAll('svg.plot text.word-label')
       .each(function(d) { lens[d.i] = this.getComputedTextLength(); });
     this._labelLen = lens;
+    // In 1D the labels stand vertically, 6px above or below the line: make the canvas tall
+    // enough for the longest one, so none is cut off at the edge.
+    const G = this._geom;
+    const maxLen = Math.max(0, ...lens.filter((l, i) => this.words[i].trim() !== ''));
+    G.H1 = Math.max(G.H1base, Math.ceil(2 * (maxLen + 8)));
+    // Already resting in 1D (fonts just loaded): take the new height now. A switch to 1D
+    // animates to it instead (DimView reads G.H1 when the switch starts).
+    const st = this._view.state;
+    if (st && st.w1 === 1 && !this._view.running) st.H = G.H1;
+    this._placeLabels();
+  }
+
+  // Where each label sits in the 2D view, as an offset (dx, dy) of its baseline center from
+  // its point. Labels start 8px above their point; a label that would overlap another label,
+  // a point, or the canvas edge moves to whichever nearby spot (below, right, left, or a
+  // diagonal) overlaps least, a few rounds over all labels. Overlaps that no spot avoids
+  // are left as they are. 3D keeps every label above its point (they move as it turns), and
+  // switching between 2D and 3D slides the labels between the two.
+  _placeLabels() {
+    const G = this._geom, P2 = this._L.P2, n = this.words.length, len = this._labelLen;
+    const special = i => this.hiddenPoints.has(i) || this.queryPoints.has(i);
+    const highlightSet = new Set(this.highlights);
+    const px = i => G.innerW / 2 + P2[i][0] * G.px, py = i => G.H2 / 2 - P2[i][1] * G.px;
+    const fs = i => special(i) ? 13 : 11;
+    // A label's box for offset (dx, dy) from its point: text-anchor middle, baseline at dy.
+    const box = (i, [dx, dy]) => ({ x0: px(i) + dx - len[i] / 2, x1: px(i) + dx + len[i] / 2,
+      y0: py(i) + dy - 0.72 * fs(i), y1: py(i) + dy + 0.22 * fs(i) });
+    const candidates = i => {
+      const a = 0.72 * fs(i), h = len[i] / 2;
+      return [[0, -8], [0, 8 + a], [h + 7, a / 2 - 1], [-h - 7, a / 2 - 1],
+              [h + 4, -5], [-h - 4, -5], [h + 4, 5 + a], [-h - 4, 5 + a]];
+    };
+    const overlap = (p, q) => Math.max(0, Math.min(p.x1, q.x1) - Math.max(p.x0, q.x0)) *
+                              Math.max(0, Math.min(p.y1, q.y1) - Math.max(p.y0, q.y0));
+    // Points (and the analogy's x marker) that labels should not cover.
+    const marks = [];
+    for (let i = 0; i < n; i++) {
+      const r = this.queryPoints.has(i) ? 6 : this.hiddenPoints.has(i) ? 0 : highlightSet.has(i) ? 5 : 3.5;
+      if (r > 0) marks.push({ x0: px(i) - r, x1: px(i) + r, y0: py(i) - r, y1: py(i) + r });
+    }
+    const bounds = { x0: -10, x1: G.innerW + 10, y0: 0, y1: G.H2 };  // the svg, margins included
+    const placed = this.words.map(() => [0, -8]);
+    const live = [...Array(n).keys()].filter(i => this.words[i].trim() !== '' && len[i] > 0);
+    const cost = (i, off, k) => {
+      const b = box(i, off);
+      let c = 4 * k;  // a small preference for the earlier spots, above first
+      for (const j of live) if (j !== i) c += overlap(b, box(j, placed[j]));
+      for (const m of marks) c += overlap(b, m);
+      const inside = overlap(b, bounds);
+      c += 2 * ((b.x1 - b.x0) * (b.y1 - b.y0) - inside);
+      return c;
+    };
+    for (let round = 0; round < 5; round++) {
+      let moved = false;
+      for (const i of live) {
+        const cs = candidates(i);
+        let best = 0, bestCost = Infinity;
+        cs.forEach((off, k) => { const c = cost(i, off, k); if (c < bestCost) { bestCost = c; best = k; } });
+        if (cs[best][0] !== placed[i][0] || cs[best][1] !== placed[i][1]) { placed[i] = cs[best]; moved = true; }
+      }
+      if (!moved) break;
+    }
+    this._labelOff = placed;
   }
 
   // Draw the plot for a view state (any blend of 1D, 2D and 3D).
@@ -1059,26 +649,23 @@ class EmbeddingViz {
     // Only touch the height when it changes: setting it relayouts the page below.
     if (S.H !== st.H) { S.svg.attr('height', st.H); S.H = st.H; }
     const p = viewProject(this._L, st);
-    this._currentCoords2D = p;
     const X = i => G.innerW / 2 + p[i][0] * G.px;
     const Y = i => st.H / 2 - p[i][1] * G.px;
 
     S.circles.attr('cx', d => X(d.i)).attr('cy', d => Y(d.i));
     S.qmarks.attr('x', d => X(d.i)).attr('y', d => Y(d.i));
-    // Labels: upright 8px above the point in 2D/3D; in 1D turned vertical, starting 6px
-    // above or below the line. Blends in between turn them smoothly.
-    const up = 1 - st.w1, side = this._labelSide, len = this._labelLen;
+    // Labels: upright in 2D at their placed spot (see _placeLabels) and 8px above the point
+    // in 3D; in 1D turned vertical, starting 6px above or below the line. Blends in between
+    // move and turn them smoothly.
+    const up = 1 - st.w1, side = this._labelSide, len = this._labelLen, off = this._labelOff;
     S.labels.attr('transform', d =>
       `translate(${X(d.i)},${Y(d.i)}) rotate(${(1 - up) * 90 * side[d.i]}) ` +
-      `translate(${(1 - up) * (6 + len[d.i] / 2)},${-8 * up})`);
+      `translate(${(1 - up) * (6 + len[d.i] / 2) + st.w2 * off[d.i][0]},${-8 * (up - st.w2) + st.w2 * off[d.i][1]})`);
     S.arrows
       .attr('x1', d => X(d.from)).attr('y1', d => Y(d.from))
       .attr('x2', d => X(d.to)).attr('y2', d => Y(d.to));
     S.heads
       .attr('d', d => arrowHeadPath(X(d.from), Y(d.from), X(d.to), Y(d.to), d.thick ? 2 : 1.5));
-    S.nlinks
-      .attr('x1', d => X(d.parent)).attr('y1', d => Y(d.parent))
-      .attr('x2', d => X(d.child)).attr('y2', d => Y(d.child));
     S.cross
       .attr('x1', d => X(d[0])).attr('y1', d => Y(d[0]))
       .attr('x2', d => X(d[1])).attr('y2', d => Y(d[1]));
@@ -1102,46 +689,10 @@ class EmbeddingViz {
     this._view.stop();
   }
 
-  // Click-to-expand is disabled. The infrastructure (neighborWords, neighborLinks,
-  // styling in render2D/render1D/render3D, searchEmb) is still in place if we ever
-  // want to re-enable it. To do so: return the handler below instead of null.
-  // Known issues when it was active:
-  //   - Expanded neighbors were often off-topic (see TODO: adaptive neighbor count)
-  //   - MDS quality degraded as words were added (variance spread across more dims)
-  //   - Labels got crowded fast
-  _makeOnClick() {
-    return null;
-    /* Original handler for reference:
-    const self = this;
-    return (idx, word) => {
-      const vec = self.searchEmb.vec(word);
-      if (!vec) return;
-      const existing = new Set(self.words);
-      const neighbors = self.searchEmb.mostSimilar(vec, 5, existing);
-      if (neighbors.length === 0) return;
-
-      self._stopRotation();
-      self._prevCoords = self._currentCoords2D;
-      self._prevWords = [...self.words];
-
-      const wordIdx = new Map(self.words.map((w, i) => [w, i]));
-      const parentIdx = wordIdx.get(word);
-      for (const nw of neighbors) {
-        if (!existing.has(nw) && self.searchEmb.has(nw)) {
-          if (!self.emb.has(nw)) {
-            self.emb.addWord(nw, self.searchEmb);
-          }
-          self.words.push(nw);
-          self.neighborWords.add(nw);
-          self.neighborLinks.push({ parent: parentIdx, child: self.words.length - 1 });
-          existing.add(nw);
-        }
-      }
-
-      self.mdsData = computeAllMDS(self.emb, self.words);
-      self.render(true);
-    };
-    */
+  // Stop the animation loop and observers (the plot is being rebuilt or removed).
+  destroy() {
+    this._view.destroy();
+    this._sel = null;
   }
 
   // Build and draw the plot in its current dimension (no animation).
@@ -1208,15 +759,26 @@ function renderHero3D(container, wordData, options = {}) {
   const maxAbs = Math.max(...allCoords.map(Math.abs)) || 1;
   const scale = 2 / maxAbs;
 
-  // Camera distance and label size. Wide canvases keep the original framing. On a
-  // narrow canvas (phones) the default camera cuts off words at the sides, so find the
-  // closest distance at which every word and its label stays in frame at every orbit
-  // angle, and grow the labels with the distance so their on-screen size stays at
-  // 0.8x the desktop size.
+  // The camera orbits the middle of the cloud's bounding box. (The MDS origin is the cloud's
+  // mean, which can sit well off center and push words out of the frame.)
+  const center = new THREE.Vector3();
+  {
+    const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+    for (const d of wordData) for (const c of [d.origCoord, d.steeredCoord]) for (let j = 0; j < 3; j++) {
+      lo[j] = Math.min(lo[j], c[j] * scale); hi[j] = Math.max(hi[j], c[j] * scale);
+    }
+    center.set((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2);
+  }
+
+  // Camera distance and label size: the closest distance (at least the original framing's)
+  // at which every word and its label stays in frame at every orbit angle. On a narrow
+  // canvas (phones) the labels grow with the distance so their on-screen size stays at
+  // 0.8x the desktop size; on a wide one they keep their size.
   const DEFAULT_DIST = Math.hypot(2, 1.3, 2);
   let camDist = DEFAULT_DIST, labelScale = 1;
-  if (width < 600) {
-    const k = 0.8 * (500 / height) / DEFAULT_DIST;   // label scale per unit of distance
+  {
+    const k = 0.8 * (500 / height) / DEFAULT_DIST;   // phone label scale per unit of distance
+    const scaleAt = D => width < 600 ? Math.max(1, k * D) : 1;
     const toVec = c => new THREE.Vector3(c[0] * scale, c[1] * scale, c[2] * scale);
     const dots = wordData.flatMap(d => [toVec(d.origCoord), toVec(d.steeredCoord)]);
     // Each label's text half-width, as a fraction of its sprite's width (the sprite is
@@ -1228,11 +790,12 @@ function renderHero3D(container, wordData, options = {}) {
     const probe = new THREE.PerspectiveCamera(camera.fov, camera.aspect, 0.1, 100);
     const v = new THREE.Vector3(), right = new THREE.Vector3();
     const fits = (D) => {
-      const ls = Math.max(1, k * D);
+      const ls = scaleAt(D);
       for (let a = 0; a < 72; a++) {
         const th = (a / 72) * 2 * Math.PI;
-        probe.position.set(D * Math.cos(elev) * Math.sin(th), D * Math.sin(elev), D * Math.cos(elev) * Math.cos(th));
-        probe.lookAt(0, 0, 0);
+        probe.position.set(center.x + D * Math.cos(elev) * Math.sin(th), center.y + D * Math.sin(elev),
+                           center.z + D * Math.cos(elev) * Math.cos(th));
+        probe.lookAt(center);
         probe.updateMatrixWorld();
         right.set(Math.cos(th), 0, -Math.sin(th));
         for (const p of dots) {
@@ -1259,7 +822,7 @@ function renderHero3D(container, wordData, options = {}) {
       if (fits(mid)) hi = mid; else lo = mid;
     }
     camDist = hi;
-    labelScale = Math.max(1, k * camDist);
+    labelScale = scaleAt(camDist);
   }
 
   // Group colors
@@ -1311,8 +874,9 @@ function renderHero3D(container, wordData, options = {}) {
   }
 
   const f = camDist / DEFAULT_DIST;
-  camera.position.set(2 * f, 1.3 * f, 2 * f);
-  camera.lookAt(0, 0, 0);
+  camera.position.set(center.x + 2 * f, center.y + 1.3 * f, center.z + 2 * f);
+  camera.lookAt(center);
+  controls.target.copy(center);
 
   // Render only while the canvas is on screen. OrbitControls (r128) turns and damps by a
   // fixed amount per frame, which spins twice as fast on a 120Hz screen and unevenly when
@@ -1336,8 +900,22 @@ function renderHero3D(container, wordData, options = {}) {
   }, { rootMargin: '100px' });
   io.observe(renderer.domElement);
 
-  return { scene, camera, renderer, controls, el,
-    destroy() { io.disconnect(); cancelAnimationFrame(animId); renderer.dispose(); clearTimeout(pauseTimeout); }
+  return { scene, camera, renderer, controls, el, camDist,
+    // Free everything, including the WebGL context (browsers cap how many a page may hold).
+    destroy() {
+      io.disconnect();
+      if (animId !== null) cancelAnimationFrame(animId);
+      animId = null;
+      clearTimeout(pauseTimeout);
+      controls.dispose();
+      scene.traverse(o => {
+        if (o.geometry) o.geometry.dispose();
+        if (o.material) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); }
+      });
+      renderer.dispose();
+      renderer.forceContextLoss();
+      renderer.domElement.remove();
+    }
   };
 }
 
@@ -1597,6 +1175,13 @@ class SteeringViz {
     this._view.stop();
   }
 
+  // Stop the animation loop, the steering timer and observers (rebuilt or removed).
+  destroy() {
+    this._view.destroy();
+    if (this._steerTimer) this._steerTimer.stop();
+    this._sel = null;
+  }
+
   // Build and draw the plot in its current dimension (no animation).
   render() {
     this._view.stop();
@@ -1608,157 +1193,6 @@ class SteeringViz {
     if (this.dims !== 3) attachPanZoom(svg);
     if (this.eigenSelector) this.eigenSelector.update(this.dims, this.mdsData.variance[this.dims]);
   }
-}
-
-/**
- * 2D animated steering visualization (legacy stateless version).
- * Shows words moving from original to steered positions with fading trails.
- */
-function renderSteering2D(container, wordData, options = {}) {
-  const el = typeof container === 'string' ? document.getElementById(container) : container;
-  const defaultW = getResponsiveWidth(el);
-  const { arrows = [] } = options;
-  const margin = { top: 0, right: 10, bottom: 0, left: 10 };
-  const innerWRaw = defaultW - margin.left - margin.right;
-
-  d3.select(el).selectAll('svg.plot').remove();
-  d3.select(el).selectAll('.steer-controls').remove();
-
-  const allX = wordData.flatMap(d => [d.origCoord[0], d.steeredCoord[0]]);
-  const allY = wordData.flatMap(d => [d.origCoord[1], d.steeredCoord[1]]);
-  const pad = 0.1;
-  const xMin = Math.min(...allX), xMax = Math.max(...allX);
-  const yMin = Math.min(...allY), yMax = Math.max(...allY);
-  const xSpan = (xMax - xMin) || 0.2, ySpan = (yMax - yMin) || 0.2;
-  const xPad = xSpan * pad, yPad = ySpan * pad;
-  // Adaptive height based on data aspect ratio
-  const dataW = xSpan + 2 * xPad, dataH = ySpan + 2 * yPad;
-  const dataRatio = dataH / dataW;
-  const rawH = Math.round(innerWRaw * dataRatio) + margin.top + margin.bottom;
-  const minH = Math.round(defaultW * 0.3);
-  const maxH = Math.round(defaultW * 0.65);
-  const width = defaultW;
-  const height = Math.max(minH, Math.min(maxH, rawH));
-  const w = width - margin.left - margin.right;
-  const h = height - margin.top - margin.bottom;
-  // Equal scaling: expand the smaller axis to match the aspect ratio
-  const aspect = w / h;
-  let domW = dataW, domH = dataH;
-  if (dataW / dataH > aspect) {
-    domH = domW / aspect;
-  } else {
-    domW = domH * aspect;
-  }
-  const cxDom = (xMin + xMax) / 2, cyDom = (yMin + yMax) / 2;
-  const xScale = d3.scaleLinear().domain([cxDom - domW / 2, cxDom + domW / 2]).range([0, w]);
-  const yScale = d3.scaleLinear().domain([cyDom - domH / 2, cyDom + domH / 2]).range([h, 0]);
-
-  const groupNames = [...new Set(wordData.map(d => d.group))];
-  const groupPalette = ['#4a6a8a', '#5e8c61', '#8a6d94', '#b05c5c', '#6a9e9e', '#8b7355'];
-  const groupColor = {};
-  groupNames.forEach((g, i) => { groupColor[g] = groupPalette[i % groupPalette.length]; });
-
-  const svg = d3.select(el).append('svg')
-    .attr('class', 'plot').attr('width', width).attr('height', height);
-
-  const zoomG = svg.append('g').attr('class', 'zoom-container');
-  const g = zoomG.append('g')
-    .attr('transform', `translate(${margin.left},${margin.top})`);
-
-  const zoom = d3.zoom()
-    .scaleExtent([0.5, 5])
-    .on('zoom', (event) => { zoomG.attr('transform', event.transform); });
-  svg.call(zoom);
-  svg.style('cursor', 'grab');
-  svg.on('mousedown.cursor', () => svg.style('cursor', 'grabbing'));
-  svg.on('mouseup.cursor', () => svg.style('cursor', 'grab'));
-
-  const trails = g.selectAll('line.trail').data(wordData).enter().append('line')
-    .attr('class', 'trail')
-    .attr('x1', d => xScale(d.origCoord[0])).attr('y1', d => yScale(d.origCoord[1]))
-    .attr('x2', d => xScale(d.origCoord[0])).attr('y2', d => yScale(d.origCoord[1]))
-    .attr('stroke', d => groupColor[d.group]).attr('stroke-width', 1.5).attr('opacity', 0);
-
-  g.selectAll('circle.ghost').data(wordData).enter().append('circle')
-    .attr('class', 'ghost')
-    .attr('cx', d => xScale(d.origCoord[0])).attr('cy', d => yScale(d.origCoord[1]))
-    .attr('r', 3).attr('fill', d => groupColor[d.group]).attr('opacity', 0);
-
-  // Ghost arrows (original positions, shown after steer)
-  const wordIdx = new Map(wordData.map((d, i) => [d.word, i]));
-  const ghostArrows = g.selectAll('line.ghost-arrow').data(arrows).enter().append('line')
-    .attr('class', 'ghost-arrow')
-    .attr('x1', d => xScale(wordData[d.from]?.origCoord[0])).attr('y1', d => yScale(wordData[d.from]?.origCoord[1]))
-    .attr('x2', d => xScale(wordData[d.to]?.origCoord[0])).attr('y2', d => yScale(wordData[d.to]?.origCoord[1]))
-    .attr('stroke', '#ccc').attr('stroke-width', 1).attr('stroke-dasharray', '4,3').attr('opacity', 0);
-
-  // Active arrows (start at original, animate to steered)
-  const activeArrows = g.selectAll('line.active-arrow').data(arrows).enter().append('line')
-    .attr('class', 'active-arrow')
-    .attr('x1', d => xScale(wordData[d.from]?.origCoord[0])).attr('y1', d => yScale(wordData[d.from]?.origCoord[1]))
-    .attr('x2', d => xScale(wordData[d.to]?.origCoord[0])).attr('y2', d => yScale(wordData[d.to]?.origCoord[1]))
-    .attr('stroke', COLORS.arrow).attr('stroke-width', 1.5);
-
-  const dots = g.selectAll('circle.word').data(wordData).enter().append('circle')
-    .attr('class', 'word')
-    .attr('cx', d => xScale(d.origCoord[0])).attr('cy', d => yScale(d.origCoord[1]))
-    .attr('r', 4).attr('fill', d => groupColor[d.group]);
-
-  const labels = g.selectAll('text.word-label').data(wordData).enter().append('text')
-    .attr('class', 'word-label')
-    .attr('x', d => xScale(d.origCoord[0])).attr('y', d => yScale(d.origCoord[1]) - 8)
-    .attr('text-anchor', 'middle').attr('font-size', '11px').attr('fill', '#333')
-    .text(d => d.word);
-
-  const controls = d3.select(el).append('div').attr('class', 'steer-controls')
-    .style('margin-top', '8px').style('display', 'flex').style('gap', '8px').style('align-items', 'center');
-
-  const toggleBtn = controls.append('button')
-    .style('background', COLORS.point).style('color', 'white').style('border', 'none')
-    .style('border-radius', '4px').style('padding', '5px 14px').style('font-size', '13px')
-    .style('cursor', 'pointer').text('▶ Steer');
-
-  const statusText = controls.append('span')
-    .style('font-size', '12px').style('color', '#999').text('Original embeddings');
-
-  let steered = false;
-
-  toggleBtn.on('click', () => {
-    if (!steered) {
-      steered = true;
-      toggleBtn.text('Reset').style('background', '#ddd').style('color', '#333');
-      statusText.text('Steering...');
-      g.selectAll('circle.ghost').transition().duration(300).attr('opacity', 0.3);
-      ghostArrows.transition().duration(300).attr('opacity', 0.3);
-      trails.transition().duration(1500).ease(d3.easeCubicInOut)
-        .attr('x2', d => xScale(d.steeredCoord[0])).attr('y2', d => yScale(d.steeredCoord[1]))
-        .attr('opacity', 0.4);
-      dots.transition().duration(1500).ease(d3.easeCubicInOut)
-        .attr('cx', d => xScale(d.steeredCoord[0])).attr('cy', d => yScale(d.steeredCoord[1]));
-      labels.transition().duration(1500).ease(d3.easeCubicInOut)
-        .attr('x', d => xScale(d.steeredCoord[0])).attr('y', d => yScale(d.steeredCoord[1]) - 8);
-      activeArrows.transition().duration(1500).ease(d3.easeCubicInOut)
-        .attr('x1', d => xScale(wordData[d.from]?.steeredCoord[0])).attr('y1', d => yScale(wordData[d.from]?.steeredCoord[1]))
-        .attr('x2', d => xScale(wordData[d.to]?.steeredCoord[0])).attr('y2', d => yScale(wordData[d.to]?.steeredCoord[1]));
-      setTimeout(() => statusText.text('Steered embeddings'), 1500);
-    } else {
-      steered = false;
-      toggleBtn.text('▶ Steer').style('background', COLORS.point).style('color', 'white');
-      statusText.text('Original embeddings');
-      g.selectAll('circle.ghost').transition().duration(300).attr('opacity', 0);
-      ghostArrows.transition().duration(300).attr('opacity', 0);
-      trails.transition().duration(800).ease(d3.easeCubicInOut)
-        .attr('x2', d => xScale(d.origCoord[0])).attr('y2', d => yScale(d.origCoord[1]))
-        .attr('opacity', 0);
-      dots.transition().duration(800).ease(d3.easeCubicInOut)
-        .attr('cx', d => xScale(d.origCoord[0])).attr('cy', d => yScale(d.origCoord[1]));
-      labels.transition().duration(800).ease(d3.easeCubicInOut)
-        .attr('x', d => xScale(d.origCoord[0])).attr('y', d => yScale(d.origCoord[1]) - 8);
-      activeArrows.transition().duration(800).ease(d3.easeCubicInOut)
-        .attr('x1', d => xScale(wordData[d.from]?.origCoord[0])).attr('y1', d => yScale(wordData[d.from]?.origCoord[1]))
-        .attr('x2', d => xScale(wordData[d.to]?.origCoord[0])).attr('y2', d => yScale(wordData[d.to]?.origCoord[1]));
-    }
-  });
 }
 
 // ── Subspace animation ─────────────────────────────────────────────────
@@ -1928,7 +1362,8 @@ class SubspaceAnimation {
 
     // Step text: all steps share one grid cell, so the box is as tall as the longest and the
     // page below doesn't shift between steps; the current one fades in.
-    const km = (tex) => katex.renderToString(tex, { throwOnError: false });
+    // TeX for MathJax, typeset below once the text is in the page.
+    const km = (tex) => `$${tex}$`;
     const stepDescs = [
       `Each arrow connects a word pair — e.g. ${km('\\overrightarrow{\\text{woman}}')} to ${km('\\overrightarrow{\\text{man}}')}.`,
       `Translate each pair’s difference vector ${km('\\mathbf{d}_i = \\overrightarrow{w}_i^+ - \\overrightarrow{w}_i^-')} to a common origin. They point in roughly the same direction.`,
@@ -1941,6 +1376,8 @@ class SubspaceAnimation {
       .style('line-height', '1.3').style('padding', '2px 14px 0');
     const descs = desc.selectAll('div').data(stepDescs).enter().append('div')
       .style('grid-area', '1 / 1').style('transition', 'opacity 0.3s').html(d => d);
+    if (!window.typesetMath) throw new Error('subspace animation: MathJax is not set up (window.typesetMath is missing)');
+    window.typesetMath(desc.node());
 
     const ctrl = d3.select(el).append('div').attr('class', 'anim-controls')
       .style('margin-top', '6px').style('display', 'flex').style('gap', '8px').style('align-items', 'center');
@@ -2071,6 +1508,14 @@ class SubspaceAnimation {
       .attr('opacity', perpA * st.w3);
   }
 
+  // Stop the animation loops and observers (rebuilt or removed).
+  destroy() {
+    this._view.destroy();
+    if (this._raf) cancelAnimationFrame(this._raf);
+    this._raf = null;
+    this._sel = null;
+  }
+
   _switchDims(newDims) {
     if (newDims === 1 || newDims === this.dims) {  // 1D is disabled
       if (this._selector) this._selector.update(this.dims, this.mdsData.variance[this.dims]);
@@ -2090,4 +1535,4 @@ function renderSubspaceAnimation(container, wordData, options = {}) {
 }
 
 
-export { EmbeddingViz, SteeringViz, computeAllMDS, computeAllMDSFromMatrix, render2D, render3D, render1D, renderHero3D, renderSteering2D, renderSubspaceAnimation };
+export { EmbeddingViz, SteeringViz, computeAllMDS, computeAllMDSFromMatrix, renderHero3D, renderSubspaceAnimation };

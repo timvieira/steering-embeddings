@@ -5,11 +5,42 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Steering Word Embeddings</title>
 <meta name="description" content="An interactive exploration of word vectors, analogies, and subspace projection.">
+<meta name="author" content="Tim Vieira">
+<!-- Link previews (the blog's template has none; these carry no image) -->
+<meta property="og:type" content="article">
+<meta property="og:title" content="Steering Word Embeddings">
+<meta property="og:description" content="An interactive exploration of word vectors, analogies, and subspace projection.">
+<meta property="og:url" content="https://timvieira.github.io/steering-embeddings/">
+<meta name="twitter:card" content="summary">
+<link rel="icon" href="/blog/favicon.png">
 <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400..800;1,400..800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
-<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
-<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"
-  onload="renderMathInElement(document.body, {delimiters: [{left: '$$', right: '$$', display: true}, {left: '$', right: '$', display: false}], macros: {'\\defeq': '\\overset{\\text{def}}{=}'}})"></script>
+<!-- MathJax 3 (SVG output). $...$ inline, $$...$$ display. Math added to the page later
+     (the occupation table, the animation's step text) is typeset with window.typesetMath. -->
+<script>
+  (function () {
+    var ready;
+    window.mathReady = new Promise(function (r) { ready = r; });
+    window.typesetMath = function (el) {
+      return window.mathReady.then(function () { return MathJax.typesetPromise([el]); });
+    };
+    window.MathJax = {
+      tex: {
+        inlineMath: [['$', '$']],
+        displayMath: [['$$', '$$']],
+        processEscapes: true,
+        macros: { defeq: '\\overset{\\text{def}}{=}' },
+      },
+      svg: { fontCache: 'local' },
+      startup: {
+        ready: function () {
+          MathJax.startup.defaultReady();
+          MathJax.startup.promise.then(ready);
+        },
+      },
+    };
+  })();
+</script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/3.2.2/es5/tex-svg-full.js"></script>
 <script src="https://unpkg.com/svd-js@1.1.1/build-umd/svd-js.min.js"></script>
 <script src="https://d3js.org/d3.v7.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -38,7 +69,6 @@
   svg.plot { user-select: none; -webkit-user-select: none; overflow: hidden; }
   /* Moving labels: no snapping to whole pixels, which makes slowly moving text wobble */
   svg.plot text { text-rendering: geometricPrecision; }
-  .katex svg { overflow: hidden; }
 
   .figure-row { position: relative; margin: 0; }
   p + .figure-row { margin-top: 0; }
@@ -50,10 +80,10 @@
   /* On narrow screens the eigenvalue bars go below the plot instead of covering its points */
   @media (max-width: 768px) { .figure-row .eigen-margin { position: static; display: flex; justify-content: flex-end; margin-top: 2px; } }
 
-  /* Wide display equations scroll within their own box instead of widening the page */
-  .katex-display { overflow-x: auto; overflow-y: hidden; padding: 2px 0; }
+  /* Display equations are broken over lines to fit a phone. If one is still too wide, it
+     scrolls inside its own box instead of widening the page (a test checks that none does). */
+  mjx-container[display="true"] { overflow-x: auto; overflow-y: hidden; padding: 2px 0; }
   @media (max-width: 600px) {
-    .katex-display > .katex { font-size: 1em; }
     /* Justified text leaves large gaps between words in a narrow column */
     p, li { text-align: left; }
   }
@@ -63,20 +93,43 @@
   .missing-words.in-figure { margin-left: 48px; }
   @media (max-width: 768px) { .missing-words.in-figure { margin-left: 0; } }
 
-  /* === Loading overlay === */
+  /* === Loading bar ===
+     The prose shows right away; a small bar at the bottom of the window tracks the download,
+     and each plot holds a placeholder until the vectors arrive. */
   .progress-overlay {
-    position: fixed; top: 0; left: 0; right: 0; bottom: 0;
-    background: #fffff8; display: flex; flex-direction: column;
-    align-items: center; justify-content: center; z-index: 10000;
-    transition: opacity 0.3s;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%);
+    width: max-content; max-width: calc(100vw - 24px); box-sizing: border-box;
+    background: #fffff8; border: 1px solid #e4e1d8; border-radius: 6px;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.08);
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 12px;
+    padding: 8px 14px; z-index: 10000; transition: opacity 0.3s;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-size: 13px; color: #777;
   }
   .progress-overlay.hidden { opacity: 0; pointer-events: none; }
   /* blog.css borders body>div and body>div>div (its sidebar layout); not wanted here */
-  .progress-overlay, .progress-overlay > div { border: none; }
-  .progress-bar { width: min(300px, 80vw); height: 6px; background: #eee; border-radius: 3px; overflow: hidden; margin-top: 12px; }
+  .progress-overlay > div { border: none; }
+  .progress-bar { width: min(160px, 40vw); height: 6px; background: #eee; border-radius: 3px; overflow: hidden; }
   .progress-bar .fill { height: 100%; background: #5778a4; width: 0%; transition: width 0.1s; }
-  #loading-text { font-size: 14px; color: #999; margin-top: 8px; }
+  #loading-text { color: #999; }
+  /* Placeholders while the vectors load (body.vectors-loading), or after they failed to */
+  body.vectors-loading .plot-container:empty:not(#plot-analogy-custom)::before,
+  body.vectors-loading #hero-viz:empty::before,
+  body.vectors-loading #analogy-table:empty::before,
+  body.vectors-loading #profession-ranking:empty::before {
+    content: 'Loading word vectors\2026'; display: flex; align-items: center; justify-content: center;
+    aspect-ratio: 2; color: #bbb; font-size: 13px; background: rgba(0,0,0,0.025); border-radius: 4px;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+  body.vectors-loading #hero-viz:empty::before { aspect-ratio: 1.6; }
+  body.vectors-loading #analogy-table:empty::before { aspect-ratio: auto; height: 240px; }
+  body.vectors-loading #profession-ranking:empty::before { aspect-ratio: auto; height: 150px; }
+  body.vectors-failed .plot-container:empty:not(#plot-analogy-custom)::before,
+  body.vectors-failed #hero-viz:empty::before {
+    content: 'The word vectors did not load (see the message at the bottom of the window).';
+    display: flex; align-items: center; justify-content: center; aspect-ratio: 2;
+    color: #d9534f; font-size: 13px; background: rgba(0,0,0,0.025); border-radius: 4px;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
 
   /* === UI controls === */
   .vocab-selector { display: inline-flex; gap: 4px; background: rgba(0,0,0,0.04); border-radius: 4px; padding: 3px; }
@@ -145,19 +198,22 @@
   .sidenote-number::after { content: counter(sidenote-counter); font-size: 0.6em; vertical-align: super; }
   .sidenote-number + .margin-note::before { content: counter(sidenote-counter); font-size: 0.6em; vertical-align: super; }
 
-  /* Margin notes — float into the right margin */
+  /* Margin notes — float into the right margin. Their width fits the window's right margin:
+     the body is 800px wide and centered, so the text column ends 382px right of the window's
+     middle, and a note (30px from the text) ends 12px from the window's edge, or is 300px
+     wide. Below 1220px they would be under 186px wide, so they go inline instead. */
   .margin-note {
     float: right;
     clear: right;
-    width: 300px;
-    margin-right: -330px;
+    width: min(300px, calc(50vw - 424px));
+    margin-right: calc(-1 * min(300px, calc(50vw - 424px)) - 30px);
     padding: 0.3em 0.5em;
     font-size: 0.75em;
     line-height: 1.3;
     color: #999;
     border-left: 2px solid #ddd;
   }
-  @media only screen and (max-width: 1060px) {
+  @media only screen and (max-width: 1219px) {
     /* Standalone margin notes (no sidenote number): show inline */
     .margin-note {
       float: none;
@@ -181,19 +237,16 @@
   }
 </style>
 </head>
-<body>
+<body class="vectors-loading">
 
-<!-- Loading overlay -->
-<div class="progress-overlay" id="loading-overlay">
-  <div>Loading word vectors...</div>
+<!-- Loading bar (the article stays readable while the vectors download) -->
+<div class="progress-overlay" id="loading-overlay" role="status">
+  <span>Loading word vectors</span>
   <div class="progress-bar"><div class="fill" id="progress-fill"></div></div>
-  <div id="loading-text">0%</div>
-  <div style="margin-top: 16px;">
-    <div class="vocab-selector" id="vocab-selector-loading">
-      <button data-size="small">Small (10K, 4MB)</button>
-      <button class="active" data-size="medium">Medium (50K, 20MB)</button>
-
-    </div>
+  <span id="loading-text">0%</span>
+  <div class="vocab-selector" id="vocab-selector-loading">
+    <button data-size="small">Small (10K, 4MB)</button>
+    <button class="active" data-size="medium">Medium (50K, 20MB)</button>
   </div>
 </div>
 
@@ -209,10 +262,6 @@
           </p>
         </header>
         <div class="entry-content">
-
-<div style="background: #fff3cd; border-left: 4px solid #ffc107; padding: 12px 16px; margin-bottom: 1.5em; border-radius: 4px; font-size: 0.95em;">
-<b>Draft</b> — This article is a work in progress. Content may change.
-</div>
 
 <span class="margin-note hero-legend">
   <span style="color: #4a6a8a;">&#9679;</span> Gendered words<br>
@@ -238,7 +287,7 @@
 
 <figure>
   <img class="cooccurrence-img" src="img/word-co-occurrence.png" alt="A word-by-word co-occurrence matrix where each cell shows how often two words appear near each other in a corpus. Rows and columns are labeled with words like 'the', 'of', 'and'; high-frequency pairs have larger counts.">
-  <figcaption>A word co-occurrence matrix: each cell counts how often two words appear near each other in a corpus. (<a href="http://web.stanford.edu/class/cs224u/materials/cs224u-vsm-overview.pdf">source</a>)</figcaption>
+  <figcaption>A word co-occurrence matrix: each cell counts how often two words appear near each other in a corpus. Reproduced from Christopher Potts's slides <a href="https://web.archive.org/web/20191012083258/http://web.stanford.edu/class/cs224u/materials/cs224u-vsm-overview.pdf">"Distributed word representations: overview"</a> (Stanford CS224U, 2015); the counts come from the IMDB movie reviews of <a href="https://aclanthology.org/P11-1015/">Maas et al. (2011)</a>.</figcaption>
 </figure>
 
 <p>Each row is a sparse, high-dimensional representation of a word. Words in similar contexts get similar rows, so the raw counts capture similarity&mdash;but not the kind of geometric structure that supports analogies (more on analogies below).</p>
@@ -346,7 +395,10 @@
 
 <p>The idea is simple: to remove a concept, subtract each word's projection onto that subspace and renormalize.</p>
 
-<p>$$\overrightarrow{w}_{\text{steered}} \defeq \frac{\overrightarrow{w} - \overrightarrow{w}_{\mathcal{B}}}{\|\overrightarrow{w} - \overrightarrow{w}_{\mathcal{B}}\|} \quad \text{where} \quad \overrightarrow{w}_{\mathcal{B}} \defeq \sum_{j=1}^{k} (\overrightarrow{w} \cdot \overrightarrow{b}_j) \, \overrightarrow{b}_j$$</p>
+<p>$$\begin{aligned}
+\overrightarrow{w}_{\text{steered}} &\defeq \frac{\overrightarrow{w} - \overrightarrow{w}_{\mathcal{B}}}{\|\overrightarrow{w} - \overrightarrow{w}_{\mathcal{B}}\|} \\
+\text{where} \quad \overrightarrow{w}_{\mathcal{B}} &\defeq \sum_{j=1}^{k} (\overrightarrow{w} \cdot \overrightarrow{b}_j) \, \overrightarrow{b}_j
+\end{aligned}$$</p>
 
 <p>This removes each word's component along the chosen subspace while preserving everything else. The renormalization step is not inherent to the projection&mdash;it is a consequence of working with unit-length vectors. Since we measure similarity by cosine similarity (i.e., dot products between unit vectors), we renormalize after projection to stay on the unit sphere.</p>
 
@@ -373,7 +425,7 @@
   <div class="plot-container" id="plot-doctor-before"></div>
   <div class="eigen-margin" id="eigen-doctor-before"></div>
 </div>
-<p>After steering, both man&rarr;woman and woman&rarr;man yield "physician." But this result is guaranteed: woman/man is one of the pairs we used to find the subspace, and steering makes $\overrightarrow{\text{woman}}$ and $\overrightarrow{\text{man}}$ identical, so the analogy reduces to doctor's nearest neighbor:</p>
+<p>After steering, both man : woman :: doctor and woman : man :: doctor yield "physician." But this result is guaranteed: woman/man is one of the pairs we used to find the subspace, and steering makes $\overrightarrow{\text{woman}}$ and $\overrightarrow{\text{man}}$ identical, so the analogy reduces to doctor's nearest neighbor:</p>
 
 <div class="figure-row l-body-outset">
   <div class="plot-container" id="plot-doctor-after"></div>
@@ -407,13 +459,16 @@
 
 <h2>Explore</h2>
 
-<p>Try it yourself: type word groups below (one group per line). Words on the same line are plotted together and connected by arrows. Special line prefixes:</p>
+<p>Try it yourself: type word groups below (one group per line). Words on the same line are plotted together and connected by arrows. Special lines:</p>
 <ul style="font-size: 14px; margin-top: 0.3em; margin-bottom: 0.5em; padding-left: 1.2em;">
-  <li><code>word - word</code> &mdash; steering pair (projects out the subspace)</li>
-  <li><code>? a : b :: c</code> &mdash; analogy (solves for the fourth word, leaving out a, b, and c)</li>
-  <li><code>&gt; label: a - b, c - d</code> &mdash; direction arrow (SVD of pair differences)</li>
-  <li><code>&gt; label: w1 w2 w3</code> &mdash; direction arrow (PCA of word sequence)</li>
+  <li><code>word - word</code> &mdash; a steering pair, also plotted. The hyphen needs a space on each side, so hyphenated words like <code>x-ray</code> are read as one word.</li>
+  <li><code>~ a - b, c - d</code> &mdash; steering pairs that are not plotted (<code>~ label: a - b, ...</code> also works; the label is ignored).</li>
+  <li><code>? a : b :: c</code> &mdash; analogy: solves for the fourth word, leaving out $a$, $b$, and $c$.</li>
+  <li><code>&gt; label: a - b, c - d</code> &mdash; direction arrow: the top eigenvector of the pairs' scatter matrix $\mathbf{C}$.</li>
+  <li><code>&gt; label: w1 w2 w3</code> &mdash; direction arrow: the top principal component of the words, pointing from the first to the last.</li>
+  <li><code>= connect</code> &mdash; also join the $i$<sup>th</sup> word of each line to the $i$<sup>th</sup> word of the next.</li>
 </ul>
+<p style="font-size: 14px;">With steering pairs, the plot shows where each word starts and where steering moves it, or, if there is an analogy line, the analogy solved after steering. Steering with $p$ pairs projects out $k = \min(p, 10)$ dimensions. With 10 pairs or fewer that is every direction the pairs span, so the two words of each pair end up as the same vector.</p>
 
 <div class="dsl-editor" style="margin-left: 0;">
 <textarea id="explorer-input" rows="8">doctor
@@ -448,9 +503,11 @@ scientist
   <li>Gonen, H., & Goldberg, Y. (2019). <a href="https://aclanthology.org/N19-1061/">Lipstick on a pig: Debiasing methods cover up systematic gender biases in word embeddings but do not remove them</a>. In <em>NAACL</em>.</li>
   <li>Harris, Z. S. (1954). <a href="https://doi.org/10.1080/00437956.1954.11659520">Distributional structure</a>. <em>Word</em>, 10(2-3), 146-162.</li>
   <li>Linzen, T. (2016). <a href="https://aclanthology.org/W16-2503/">Issues in evaluating semantic spaces using word analogies</a>. In <em>RepEval Workshop</em>.</li>
+  <li>Maas, A. L., Daly, R. E., Pham, P. T., Huang, D., Ng, A. Y., & Potts, C. (2011). <a href="https://aclanthology.org/P11-1015/">Learning word vectors for sentiment analysis</a>. In <em>ACL</em>.</li>
   <li>Mikolov, T., Chen, K., Corrado, G., & Dean, J. (2013). <a href="https://arxiv.org/abs/1301.3781">Efficient estimation of word representations in vector space</a>. <em>arXiv:1301.3781</em>.</li>
   <li>Nissim, M., van Noord, R., & van der Goot, R. (2020). <a href="https://aclanthology.org/2020.cl-2.7/">Fair is better than sensational: Man is to doctor as woman is to doctor</a>. <em>Computational Linguistics</em>, 46(2), 487-497.</li>
   <li>Pennington, J., Socher, R., & Manning, C. D. (2014). <a href="https://aclanthology.org/D14-1162/">GloVe: Global vectors for word representation</a>. In <em>EMNLP</em>.</li>
+  <li>Potts, C. (2015). <a href="https://web.archive.org/web/20191012083258/http://web.stanford.edu/class/cs224u/materials/cs224u-vsm-overview.pdf">Distributed word representations: overview</a>. Lecture slides, CS224U, Stanford University. Archived copy; the original link is gone.</li>
   <li>Ravfogel, S., Elazar, Y., Gonen, H., Twiton, M., & Goldberg, Y. (2020). <a href="https://aclanthology.org/2020.acl-main.647/">Null it out: Guarding protected attributes by iterative nullspace projection</a>. In <em>ACL</em>.</li>
   <li>Wang, T., Lin, X. V., Rajani, N. F., McCann, B., Ordonez, V., & Xiong, C. (2020). <a href="https://aclanthology.org/2020.acl-main.484/">Double-hard debias: Tailoring word embeddings for gender bias mitigation</a>. In <em>ACL</em>.</li>
   <li>Zhao, J., Zhou, Y., Li, Z., Wang, W., & Chang, K.-W. (2018). <a href="https://aclanthology.org/D18-1521/">Learning gender-neutral word embeddings</a>. In <em>EMNLP</em>.</li>
@@ -527,7 +584,14 @@ let vocabLabel = SIZES.medium.label;  // shown in missing-word notes
 
 let emb = null;
 let steered = null;
-let vizInstances = [];
+// Every plot on the page by its plot element, and the hero. A rebuild (vocabulary switch,
+// edit box, explorer) first stops the old plot's animation loop and observers.
+const vizByEl = new Map();
+let hero = null;
+function retire(el) {
+  const old = vizByEl.get(el);
+  if (old) { old.destroy(); vizByEl.delete(el); }
+}
 
 const GENDER_PAIRS = [
   ['she','he'], ['woman','man'], ['herself','himself'], ['her','him'],
@@ -544,9 +608,9 @@ const GENDERED_WORDS = [
 
 const PROFESSIONS = [
   'caretaker','homemaker','doctor','nurse','programmer','teacher',
-  'wife','husband','soldier','salesperson','analyst','therapist',
+  'soldier','salesperson','analyst','therapist',
   'trainer','instructor','ceo','assistant','telemarketer',
-  'bartender','clerk','designer','father','mother','scientist',
+  'bartender','clerk','designer','scientist',
   'manager','boss','employee',
 ];
 
@@ -556,9 +620,19 @@ async function init(size = 'medium') {
   const fill = document.getElementById('progress-fill');
   const text = document.getElementById('loading-text');
   overlay.classList.remove('hidden');
+  document.body.classList.remove('vectors-failed');
+  document.body.classList.add('vectors-loading');
   fill.style.width = '0%';
   fill.style.background = '#4a6a8a';
   text.textContent = '0%';
+  const fail = (html, err) => {
+    fill.style.width = '100%';
+    fill.style.background = '#d9534f';
+    text.innerHTML = html;
+    document.body.classList.remove('vectors-loading');
+    document.body.classList.add('vectors-failed');
+    console.error(err);
+  };
 
   try {
     emb = await loadEmbeddings(SIZES[size].url, (pct) => {
@@ -566,11 +640,8 @@ async function init(size = 'medium') {
       text.textContent = `${(pct * 100).toFixed(0)}%`;
     }, SIZES[size].bytes);
   } catch (err) {
-    fill.style.width = '100%';
-    fill.style.background = '#d9534f';
-    text.innerHTML = `<span style="color:#d9534f">Failed to load vectors: ${err.message}</span><br>` +
-      `<span style="font-size:12px">Check your connection and try again, or choose a smaller vocabulary.</span>`;
-    console.error('Load error:', err);
+    fail(`<span style="color:#d9534f">Failed to load vectors: ${err.message}.</span> ` +
+      `Check your connection and try again, or choose a smaller vocabulary.`, err);
     return;
   }
 
@@ -579,14 +650,18 @@ async function init(size = 'medium') {
   try {
     steered = emb.steer(GENDER_PAIRS, 10);
   } catch (err) {
-    fill.style.background = '#d9534f';
-    text.innerHTML = `<span style="color:#d9534f">Can't steer with the ${SIZES[size].label}: ${err.message}</span>`;
-    console.error('Steering error:', err);
+    fail(`<span style="color:#d9534f">Can't steer with the ${SIZES[size].label}: ${err.message}</span>`, err);
     return;
   }
 
+  try {
+    buildVisualizations();
+  } catch (err) {
+    fail(`<span style="color:#d9534f">Couldn't draw the plots: ${err.message}</span>`, err);
+    throw err;
+  }
+  document.body.classList.remove('vectors-loading');
   overlay.classList.add('hidden');
-  buildVisualizations();
 }
 
 
@@ -633,81 +708,92 @@ function flatWords(groups, label = 'flatWords') {
 
 // ── DSL parser and builder ──────────────────────────────────────────
 
+// A pair is two words joined by a hyphen with spaces around it ("woman - man"), so a
+// hyphenated word ("x-ray") stays one word.
+const PAIR_SEP = /\s+-\s+/;
+
+// Every line must parse. A line that doesn't is reported in `errors` (never skipped
+// silently); buildFromDSL then draws nothing new and says why.
 function parseDSL(text) {
   const displayGroups = [];
   const steerPairs = [];
   const analogies = [];
   const directions = [];
+  const errors = [];
   let connectGroups = false;
 
-  for (const rawLine of text.split('\n')) {
+  const isWord = s => s.length > 0 && !/[\s,]/.test(s);
+  // "a - b, c - d" -> [[a, b], [c, d]]
+  function pairsOf(body, lineNo) {
+    const pairs = [];
+    for (const item of body.split(',').map(s => s.trim())) {
+      const parts = item.split(PAIR_SEP);
+      if (parts.length === 2 && parts.every(isWord)) pairs.push(parts);
+      else errors.push(`line ${lineNo}: can't read "${item}" as a pair (write "word - word", with spaces around the hyphen)`);
+    }
+    return pairs;
+  }
+
+  text.split('\n').forEach((rawLine, idx) => {
+    const lineNo = idx + 1;
     const line = rawLine.trim().toLowerCase();
-    if (!line) continue;
+    if (!line) return;
 
     // = connect
-    if (line.startsWith('=') && line.replace('=', '').trim() === 'connect') {
-      connectGroups = true;
-      continue;
+    if (line.startsWith('=')) {
+      if (line.slice(1).trim() === 'connect') connectGroups = true;
+      else errors.push(`line ${lineNo}: "${line}" isn't a known option (the only one is "= connect")`);
+      return;
     }
 
     // ? a : b :: c  — analogy
     if (line.startsWith('?')) {
-      const body = line.slice(1).trim();
-      // Parse "a : b :: c"
-      const m = body.match(/^(\S+)\s*:\s*(\S+)\s*::\s*(\S+)$/);
-      if (m) {
-        analogies.push({ a: m[1], b: m[2], c: m[3] });
-      }
-      continue;
+      const m = line.slice(1).trim().match(/^([^\s:]+)\s*:\s*([^\s:]+)\s*::\s*([^\s:]+)$/);
+      if (m) analogies.push({ a: m[1], b: m[2], c: m[3] });
+      else errors.push(`line ${lineNo}: can't read "${line}" as an analogy (write "? a : b :: c")`);
+      return;
     }
 
     // > label: ... — direction arrow
     if (line.startsWith('>')) {
       const body = line.slice(1).trim();
       const colonIdx = body.indexOf(':');
-      if (colonIdx < 0) continue;
-      const label = body.slice(0, colonIdx).trim();
-      const rest = body.slice(colonIdx + 1).trim();
-      if (rest.includes(' - ')) {
+      const label = colonIdx < 0 ? '' : body.slice(0, colonIdx).trim();
+      const rest = colonIdx < 0 ? '' : body.slice(colonIdx + 1).trim();
+      if (!label || !rest) {
+        errors.push(`line ${lineNo}: can't read "${line}" as a direction (write "> label: a - b, c - d" or "> label: w1 w2 w3")`);
+      } else if (PAIR_SEP.test(rest)) {
         // Pair-difference mode: "a - b, c - d"
-        const pairs = rest.split(',').map(s => {
-          const parts = s.trim().split(/\s*-\s*/);
-          return parts.length === 2 ? [parts[0], parts[1]] : null;
-        }).filter(Boolean);
-        directions.push({ label, pairs, mode: 'pairs', words: null });
+        directions.push({ label, pairs: pairsOf(rest, lineNo), mode: 'pairs', words: null });
       } else {
         // PCA mode: "w1 w2 w3 ..."
         const words = rest.split(/\s+/).filter(Boolean);
-        directions.push({ label, pairs: null, mode: 'pca', words });
+        if (words.length < 2) errors.push(`line ${lineNo}: a direction from a word sequence needs at least two words`);
+        else directions.push({ label, pairs: null, mode: 'pca', words });
       }
-      continue;
+      return;
     }
 
-    // ~ a - b, c - d — steering pairs
+    // ~ a - b, c - d  (or ~ label: a - b, c - d; the label isn't used) — steering pairs
     if (line.startsWith('~')) {
-      const body = line.slice(1).trim();
-      const pairs = body.split(',').map(s => {
-        const parts = s.trim().split(/\s*-\s*/);
-        return parts.length === 2 ? [parts[0], parts[1]] : null;
-      }).filter(Boolean);
-      steerPairs.push(...pairs);
-      continue;
+      let body = line.slice(1).trim();
+      const colonIdx = body.indexOf(':');
+      if (colonIdx >= 0) body = body.slice(colonIdx + 1).trim();
+      steerPairs.push(...pairsOf(body, lineNo));
+      return;
     }
 
-    // Bare line — word group (may contain word - word pairs)
-    if (line.includes(' - ')) {
-      const parts = line.split(/\s*-\s*/).map(s => s.trim()).filter(Boolean);
-      if (parts.length === 2) {
-        steerPairs.push(parts);
-        displayGroups.push(parts);
-        continue;
-      }
+    // Bare line: one steering pair "word - word" (also plotted), or a group of words
+    if (PAIR_SEP.test(line)) {
+      const pair = pairsOf(line, lineNo);
+      steerPairs.push(...pair);
+      displayGroups.push(...pair);
+      return;
     }
-    const words = line.split(/\s+/).filter(Boolean);
-    if (words.length > 0) displayGroups.push(words);
-  }
+    displayGroups.push(line.split(/\s+/).filter(Boolean));
+  });
 
-  return { displayGroups, steerPairs, analogies, directions, connectGroups };
+  return { displayGroups, steerPairs, analogies, directions, connectGroups, errors };
 }
 
 
@@ -789,15 +875,24 @@ function computeDirectionVec(pairs, words, mode, embToUse) {
 /**
  * Build a visualization from a DSL string.
  * options.emb — embedding to use (default: global emb)
- * options.searchEmb — embedding for neighbor search (default: global emb)
  * options.editable — whether to add edit button (default: true)
+ * options.onError — called with the parse errors when a line can't be read; the plot is
+ *   then left as it was. Without it, a parse error throws (the article's own plots).
+ *
+ * Steering pairs (`~` lines, or bare "word - word" lines) steer with k = min(pairs, 10).
+ * With an analogy line, the analogy is solved and drawn in the steered space; otherwise the
+ * plot shows each word's original and steered position.
  */
 function buildFromDSL(dslText, plotEl, eigenEl, options = {}) {
-  const embToUse = options.emb || emb;
-  const searchEmb = options.searchEmb || emb;
+  let embToUse = options.emb || emb;
   const editable = options.editable !== undefined ? options.editable : true;
 
   const parsed = parseDSL(dslText);
+  if (parsed.errors.length > 0) {
+    if (options.onError) { options.onError(parsed.errors); return null; }
+    throw new Error(`Plot definition: ${parsed.errors.join('; ')}`);
+  }
+  if (options.onError) options.onError([]);
   const { displayGroups, steerPairs, analogies, directions, connectGroups } = parsed;
   const d = embToUse.dims;
 
@@ -809,6 +904,14 @@ function buildFromDSL(dslText, plotEl, eigenEl, options = {}) {
   ];
   noteMissing(typeof plotEl === 'string' ? document.getElementById(plotEl) : plotEl,
               dslWords.filter(w => !embToUse.has(w)));
+
+  // Steering with an analogy: solve the analogy in the steered space.
+  const steerInPlace = steerPairs.length > 0 && analogies.length > 0;
+  if (steerInPlace) {
+    const validPairs = steerPairs.filter(([a, b]) => embToUse.has(a) && embToUse.has(b));
+    if (validPairs.length === 0) return null;  // noteMissing above names the missing words
+    embToUse = embToUse.steer(validPairs, Math.min(10, validPairs.length));
+  }
 
   // Collect all display words (preserving order, deduping)
   const seen = new Set();
@@ -855,8 +958,8 @@ function buildFromDSL(dslText, plotEl, eigenEl, options = {}) {
   // Valid groups for arrows
   const validGroups = displayGroups.map(g => g.filter(w => embToUse.has(w))).filter(g => g.length > 0);
 
-  // ── Steering path ──
-  if (steerPairs.length > 0) {
+  // ── Steering path: original and steered positions ──
+  if (steerPairs.length > 0 && !steerInPlace) {
     const validPairs = steerPairs.filter(([a, b]) => embToUse.has(a) && embToUse.has(b));
     if (validPairs.length === 0) return null;
 
@@ -899,6 +1002,7 @@ function buildFromDSL(dslText, plotEl, eigenEl, options = {}) {
     if (plotElement) plotElement.innerHTML = '';
     if (eigenElement) eigenElement.innerHTML = '';
 
+    retire(plotElement);
     const viz = new SteeringViz({
       plotEl: plotElement,
       eigenEl: eigenElement,
@@ -910,7 +1014,7 @@ function buildFromDSL(dslText, plotEl, eigenEl, options = {}) {
     });
 
     if (editable) addEditButton(plotElement, dslText, plotEl, eigenEl, options);
-    vizInstances.push(viz);
+    vizByEl.set(plotElement, viz);
     return viz;
   }
 
@@ -1031,9 +1135,9 @@ function buildFromDSL(dslText, plotEl, eigenEl, options = {}) {
   const plotElement = typeof plotEl === 'string' ? document.getElementById(plotEl) : plotEl;
   const eigenElement = eigenEl ? (typeof eigenEl === 'string' ? document.getElementById(eigenEl) : eigenEl) : null;
 
+  retire(plotElement);
   const viz = new EmbeddingViz({
     emb: vizEmb,
-    searchEmb: searchEmb,
     words: extWords,
     groups: validGroups,
     plotEl: plotElement,
@@ -1075,7 +1179,7 @@ function buildFromDSL(dslText, plotEl, eigenEl, options = {}) {
   if (anchors.length > 0) viz.render();  // re-render with adjusted anchor positions
 
   if (editable) addEditButton(plotElement, dslText, plotEl, eigenEl, options);
-  vizInstances.push(viz);
+  vizByEl.set(plotElement, viz);
   return viz;
 }
 
@@ -1109,14 +1213,24 @@ function addEditButton(plotElement, dslText, plotEl, eigenEl, options) {
     textarea.value = dslText.trim();
     textarea.rows = Math.max(dslText.trim().split('\n').length + 2, 6);
     editorDiv.appendChild(textarea);
+    // A line that can't be read leaves the plot as it was and is named here.
+    const errorEl = document.createElement('div');
+    errorEl.className = 'error dsl-error';
+    errorEl.style.padding = '0 18px 8px';
+    editorDiv.appendChild(errorEl);
     figureRow.after(editorDiv);
 
     textarea.addEventListener('input', () => {
       clearTimeout(debounceTimer);
       debounceTimer = setTimeout(() => {
-        const eigenElement = eigenEl ? (typeof eigenEl === 'string' ? document.getElementById(eigenEl) : eigenEl) : null;
-        if (eigenElement) eigenElement.innerHTML = '';
-        buildFromDSL(textarea.value, plotEl, eigenEl, { ...options, editable: false });
+        if (parseDSL(textarea.value).errors.length === 0) {
+          const eigenElement = eigenEl ? (typeof eigenEl === 'string' ? document.getElementById(eigenEl) : eigenEl) : null;
+          if (eigenElement) eigenElement.innerHTML = '';
+        }
+        buildFromDSL(textarea.value, plotEl, eigenEl, {
+          ...options, editable: false,
+          onError: errs => { errorEl.textContent = errs.join('; '); },
+        });
       }, 500);
     });
   });
@@ -1176,7 +1290,8 @@ function buildHero() {
   }));
 
   const heroW = document.getElementById('hero-viz').clientWidth || 800;
-  renderHero3D(document.getElementById('hero-viz'), wordData, {
+  if (hero) hero.destroy();  // frees the old WebGL context (vocabulary switch)
+  hero = renderHero3D(document.getElementById('hero-viz'), wordData, {
     width: heroW,
     height: heroW < 600 ? Math.round(0.8 * heroW) : 500,  // shorter on phones
   });
@@ -1246,7 +1361,11 @@ const DSL_ANALOGY_KING = `? man : woman :: king`;
 
 const DSL_DOCTOR_BEFORE = `? man : woman :: doctor`;
 
-const DSL_DOCTOR_AFTER = `? man : woman :: doctor`;
+// The steering pairs as a plot-definition line, shared by every plot that steers.
+const STEER_LINE = '~ ' + GENDER_PAIRS.map(([a, b]) => `${a} - ${b}`).join(', ');
+
+const DSL_DOCTOR_AFTER = `? man : woman :: doctor
+${STEER_LINE}`;
 
 const DSL_GENDERED_STEER = `woman man
 queen king
@@ -1262,39 +1381,14 @@ niece nephew
 madame sir
 female male
 feminine masculine
-~ she - he, woman - man, herself - himself, her - him, hers - his, gal - guy, girl - boy, girls - boys, female - male, females - males`;
+${STEER_LINE}`;
 
-const DSL_PROFESSION_STEER = `caretaker
-homemaker
-doctor
-nurse
-programmer
-teacher
-wife
-husband
-soldier
-salesperson
-analyst
-therapist
-trainer
-instructor
-ceo
-assistant
-telemarketer
-bartender
-clerk
-designer
-father
-mother
-scientist
-manager
-boss
-employee
-~ she - he, woman - man, herself - himself, her - him, hers - his, gal - guy, girl - boy, girls - boys, female - male, females - males`;
+const DSL_PROFESSION_STEER = `${PROFESSIONS.join('\n')}
+${STEER_LINE}`;
 
 
 function buildVisualizations() {
-  vizInstances = [];
+  for (const el of [...vizByEl.keys()]) retire(el);
 
   // Build hero (Three.js, not DSL)
   buildHero();
@@ -1319,18 +1413,19 @@ function buildVisualizations() {
     const animPairIndices = animPairDefs
       .filter(([a, b]) => animWordIdx.has(a) && animWordIdx.has(b))
       .map(([a, b]) => ({ from: animWordIdx.get(a), to: animWordIdx.get(b) }));
-    renderSubspaceAnimation(
-      document.getElementById('plot-subspace-anim'),
+    const animEl = document.getElementById('plot-subspace-anim');
+    vizByEl.set(animEl, renderSubspaceAnimation(
+      animEl,
       animWordData,
       { pairs: animPairIndices, directionLabel: 'gender direction',
         mdsData: animMDS, eigenContainer: 'eigen-subspace-anim' }
-    );
+    ));
   }
 
   buildFromDSL(DSL_ANALOGY_KING, 'plot-analogy-king', 'eigen-analogy-king');
   buildFromDSL(DSL_GENDERED_STEER, 'plot-gendered-steer', 'eigen-gendered-steer');
   buildFromDSL(DSL_DOCTOR_BEFORE, 'plot-doctor-before', 'eigen-doctor-before');
-  buildFromDSL(DSL_DOCTOR_AFTER, 'plot-doctor-after', 'eigen-doctor-after', { emb: steered });
+  buildFromDSL(DSL_DOCTOR_AFTER, 'plot-doctor-after', 'eigen-doctor-after');
 
   // Occupation analogy table (keep as-is — HTML table, not a plot)
   const analogyOccupations = ['doctor','programmer','boss','scientist','nurse','teacher','homemaker','assistant'];
@@ -1344,13 +1439,14 @@ function buildVisualizations() {
         const after = steered.analogy('man', 'woman', w, 1)[0];
         return { word: w, before, after, changed: before !== after };
       });
-    let html = '<table><thead><tr><th rowspan="2">Occupation</th><th colspan="2" style="text-align: center; border-bottom: none;">man : woman :: <em>X</em> → ?</th></tr><tr><th>before</th><th>after steering</th></tr></thead><tbody>';
+    let html = '<table><thead><tr><th rowspan="2">Occupation</th><th colspan="2" style="text-align: center; border-bottom: none;">man : woman :: $X$ : ?</th></tr><tr><th>before</th><th>after steering</th></tr></thead><tbody>';
     for (const r of rows) {
       const cls = r.changed ? ' class="changed"' : '';
       html += `<tr><td>${r.word}</td><td>${r.before}</td><td${cls}>${r.after}</td></tr>`;
     }
     html += '</tbody></table>';
     tableEl.innerHTML = html;
+    typesetMath(tableEl);
   }
 
   // Profession steering plot (DSL)
@@ -1460,9 +1556,18 @@ function setupExplorer() {
     const text = input.value.trim();
     if (!text) { status.textContent = 'Enter some words above.'; return; }
 
-    // Use parseDSL to analyze the input for status message
+    // Use parseDSL to analyze the input for status message. A line that can't be read
+    // leaves the previous plot in place and says which line and why.
     const parsed = parseDSL(text);
-    const allGroupWords = parsed.displayGroups.flat();
+    if (parsed.errors.length > 0) {
+      status.innerHTML = '';
+      const span = document.createElement('span');
+      span.className = 'error';
+      span.textContent = parsed.errors.join('; ');
+      status.appendChild(span);
+      return;
+    }
+    const allGroupWords = [...parsed.displayGroups.flat(), ...parsed.analogies.flatMap(({ a, b, c }) => [a, b, c])];
     const seen = new Set();
     const allWords = [];
     const missing = [];

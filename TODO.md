@@ -111,6 +111,11 @@ yet. Smoke tests: 35/35 passed then (39/39 as of 2026-11-18).
     focusing on the dominant directions (left as is per timv). The explorer's
     `~` steering is full rank for ≤ 10 pairs, so the user's pairs become
     identical; not disclosed in the explorer help.
+    - Explorer part (2026-11-27): the new explorer help says it ("Steering
+      with $p$ pairs projects out $k = \min(p, 10)$ dimensions. With 10 pairs
+      or fewer that is every direction the pairs span, so the two words of
+      each pair end up as the same vector."). The `:324` paragraph is
+      unchanged.
 
 - [ ] **Arrow anchors and analogy query points are part of the MDS input.**
   `buildFromDSL` (`index.html:845`) adds two synthetic anchor points per
@@ -330,13 +335,29 @@ scripts were in a session scratchpad, not the repo.
     progress bar is `min(300px, 80vw)` and the buttons wrap.
   - Tests: a 390 px page checks for no sideways scroll and no eigenvalue bars
     over plot points.
-  - [ ] Still open: the steering equation (`index.html:344`) is wider than a
+  - [x] Still open: the steering equation (`index.html:344`) is wider than a
     phone, so readers scroll it sideways inside its box. Splitting it at
     "where" would fit. Because the hero has to fit every orbit angle, the
     cloud fills only ~60% of the phone canvas width.
-  - [ ] Seen on desktop (1400 px, pre-existing, not changed): the hero clips
+    - Done (2026-11-27): the equation is an `aligned` block on two lines
+      ("where" starts the second); 354 px wide in a 354 px column at 390 px
+      (was 497). Test: no display equation scrolls on a phone. The hero now
+      orbits the middle of the cloud's bounding box instead of the MDS origin
+      (the mean, which sits off center), so it frames tighter.
+  - [x] Seen on desktop (1400 px, pre-existing, not changed): the hero clips
     labels at the top at some angles, and the hero legend's right edge runs
     ~30 px past the window.
+    - Done (2026-11-27). Hero: the fit search that phones used (closest camera
+      at which every dot and label stays in frame at 72 orbit angles) now runs
+      on desktop too, with labels at their desktop size, around the cloud's
+      bounding-box center. Before, girl/boy/heiress were cut off at the top;
+      now nothing is, and the cloud is somewhat smaller than before. Legend:
+      it was every margin note, not only the legend, at every width from
+      1060 to ~1450 px (notes were a fixed 300 px; at 1400 they ended at 1412
+      and the page scrolled sideways). Notes now take
+      `min(300px, 50vw - 424px)` and end 12 px from the window edge; below
+      1220 px (where they'd be under 186 px) they go inline as on phones.
+      Test: notes fit at 1100, 1220, 1280, 1400, 1920 px.
 - [x] **`lsi.html` is deployed but unlinked and unstyled.** It loads
   `css/blog.css`, which returns a 404 on Pages. Remove it from the deploy, or
   fix the CSS path and link it.
@@ -344,13 +365,22 @@ scripts were in a session scratchpad, not the repo.
     `.github/workflows/deploy.yml` deletes `article/lsi.html` and
     `article/js/lsi.js` before upload. Both stay in the repo and work under
     `blog dev`. Noted in CLAUDE.md.
-- [ ] Remove the draft banner (last step before launch).
-- [ ] **The loading overlay hides the whole article until the vectors
+- [x] Remove the draft banner (last step before launch).
+  - Done (2026-11-27). The header date is still Nov 27, 2026 (today); change
+    it if launch is another day.
+- [x] **The loading overlay hides the whole article until the vectors
   arrive.** `#loading-overlay` is a fixed full-screen layer, so readers can't
   read any prose until the 20 MB file has downloaded (2.2 s locally; much
   longer on a slow connection). Consider rendering the prose immediately and
   showing per-plot placeholders instead.
-- [ ] **Old animations keep running after a vocabulary switch** (from
+  - Done (2026-11-27): `#loading-overlay` is now a small bar at the bottom of
+    the window (label, progress, vocabulary buttons). `body.vectors-loading`
+    puts a "Loading word vectors…" placeholder in every empty plot container,
+    the hero, the table and the bar chart; a failed load says so in the
+    placeholders and the bar. Test: with the vector download held back, the
+    middle of the window is article text, 13 placeholders show, and they give
+    way to 13 plots.
+- [x] **Old animations keep running after a vocabulary switch** (from
   reading the code; not measured). `renderHero3D` removes the old canvas but
   never calls the old hero's `destroy()`, so its animation loop and WebGL
   context stay alive. `buildVisualizations` resets `vizInstances = []` without
@@ -362,6 +392,14 @@ scripts were in a session scratchpad, not the repo.
   three plots left in 3D, then a switch to 10K, a quiet spot in the article
   runs 0 animation frames per second. Still open: the old hero's WebGL
   context is never disposed and the old plot objects are not released.
+  - Done (2026-11-27): the hero's `destroy()` disposes controls, geometries,
+    materials and textures, frees the WebGL context (`forceContextLoss`) and
+    removes the canvas; `buildHero` calls it before drawing a new hero. Every
+    plot is kept in `vizByEl` and has a `destroy()` (stops its frames, timers
+    and IntersectionObserver); a rebuild of the page, the explorer or an edit
+    box retires the old plot first. Test: after a switch to 10K the old
+    canvas is detached with its context lost, and each container holds one
+    plot.
 - [x] **3D plots got stuck on phones** (timv, 2026-11-19: "glitchy/clunky/
   getting stuck"). The SVG had no `touch-action`, so the browser took a drag
   over for page scrolling and sent `pointercancel` after 2 moves; the code
@@ -371,11 +409,17 @@ scripts were in a session scratchpad, not the repo.
   `pointercancel` like `pointerup`. Checked with emulated touch on all three
   3D implementations: all 15 moves arrive, the drag turns the plot, auto-spin
   resumes after 3 s, a vertical swipe scrolls 135 px.
-- [ ] Seen while fixing the above, not changed: in 2D, `d3.zoom` takes
+- [x] Seen while fixing the above, not changed: in 2D, `d3.zoom` takes
   one-finger swipes over a plot for panning, so on a phone the page doesn't
   scroll when the finger lands on a plot. On desktop the mouse wheel over a 2D
   plot zooms the plot instead of scrolling the page. timv said desktop feels
   fine; phone 2D not discussed.
+  - Done for phones (2026-11-27): the zoom filter takes touches only with two
+    or more fingers, and 2D plots set `touch-action: pan-x pan-y`. One finger
+    scrolls the page; two fingers pan and pinch the plot. Desktop unchanged
+    (wheel still zooms). Test: a one-finger swipe over the superlatives plot
+    scrolls the page 174 px and leaves the plot untransformed. Two-finger
+    pinch is not tested (puppeteer's touchscreen is single-touch).
 - [x] **Loading screen: thin vertical lines and "110%".** The lines came from
   blog.css (`body>div>div { border-right }`, its sidebar layout) matching the
   overlay's blocks; the overlay now sets `border: none`. The 110%: GitHub
@@ -490,15 +534,25 @@ scripts were in a session scratchpad, not the repo.
 
 ### Smaller items
 
-- [ ] The doctor "after" plot's edit box shows the same plot definition as
+- [x] The doctor "after" plot's edit box shows the same plot definition as
   "before" (`DSL_DOCTOR_AFTER`), with no sign that it uses steered vectors.
   Consider adding the `~` line so the definition says what the plot does.
+  - Done (2026-11-27): the definition is `? man : woman :: doctor` plus
+    `STEER_LINE` (the `~` line built from `GENDER_PAIRS`, now shared by all
+    three steering plots). `buildFromDSL` solves an analogy in the steered
+    space when the definition has both `~` and `?` lines (same k = 10 as the
+    global `steered`, so the plot is unchanged). Test: the edit box shows the
+    `~` line; the plot highlights man, woman, doctor, physician.
 - [ ] Gender is defined by four different pair sets: 10 `GENDER_PAIRS` for
   steering, 14 `GENDERED_WORDS` for the arrow plot, the first 8 of those for
   the animation, and 3 in the prose example. Unify them or explain why they
   differ.
-- [ ] The profession bar chart and steering plot include wife, husband,
+- [x] The profession bar chart and steering plot include wife, husband,
   mother and father, which aren't occupations.
+  - Done (2026-11-27): removed from `PROFESSIONS` (22 occupations left). This
+    also drops wife and husband from the hero; mother and father stay there
+    as gendered words. `DSL_PROFESSION_STEER` is now built from
+    `PROFESSIONS`.
 - [ ] **Our steering differs from Bolukbasi et al.'s debiasing, but the
   article implies they are the same** ("This operation is called
   'debiasing' in Bolukbasi et al."). Checked against the NeurIPS PDF
@@ -514,9 +568,21 @@ scripts were in a session scratchpad, not the repo.
   between all word vectors, with lambda = 0.2. Fig. 2 compares the
   eigenvalue decay with that of ten random unit vectors. Decide whether to
   say this in the article.
-- [ ] Label collisions in the superlatives plot (strong/short/stronger/shorter
+- [x] Label collisions in the superlatives plot (strong/short/stronger/shorter
   overlap). Label collisions were marked [SKIP] under Visual Design; noting
   again only because they get much worse on phones.
+  - Done (2026-11-27) for `EmbeddingViz` plots: `_placeLabels` starts every
+    2D label above its point and moves any that overlap another label, a
+    point or the edge to the nearby spot (below, right, left, diagonals) that
+    overlaps least, over a few rounds. 3D keeps labels above their points;
+    2D<->3D slides between the two. Overlapping label pairs at 390 px, before
+    -> after: superlatives 23 -> 5, number words linked 21 -> 5, gender pairs
+    11 -> 0, explorer 27 -> 7, analogy king 9 -> 1. Overlaps no spot avoids
+    stay. Not done for `SteeringViz` (gendered-steer still 19, profession
+    steer 8). Review finding fixed alongside: 1D labels were cut off on
+    phones (the 1D canvas was at most 25% of the width; "gender direction"
+    lost 42 px at 375 px); the 1D canvas now grows to fit the longest
+    vertical label. Tests for both at 390 px.
 - [x] Unmeasured claim at `index.html:324`: removing 10 of 100 dimensions
   "leaving the remaining structure intact". Could be measured, e.g. as
   nearest-neighbor overlap for non-gendered words before and after steering.
@@ -524,22 +590,42 @@ scripts were in a session scratchpad, not the repo.
   100 dimensions." The Discussion's "leaving everything else largely
   intact" became "leaves the rest of each vector unchanged, apart from
   renormalization."
-- [ ] **The `~ label:` form from the DSL spec silently drops the first pair.**
+- [x] **The `~ label:` form from the DSL spec silently drops the first pair.**
   `~ steer: she - he, woman - man` parses "steer: she" as a word, and the
   pair is then filtered out. The article's own DSL constants don't use a
   label, but the spec below does. Hyphenated words (e.g. "x-ray") also break
   in any line that contains " - ".
-- [ ] Dead code: `render3D` (the old Three.js inline 3D), `render1D` and
+  - Done (2026-11-27): `~ label: ...` drops the label. A pair separator is a
+    hyphen with whitespace on both sides, so "x-ray" is one word. Any line
+    `parseDSL` can't read (a pair that isn't "word - word", a bad `?`, `>`
+    or `=` line) goes into `errors`: the article's plots throw; the explorer
+    and edit boxes show the line and the reason and keep the previous plot.
+    The explorer now also accepts a definition with only an analogy line.
+    Tests for all three in the explorer.
+- [x] Dead code: `render3D` (the old Three.js inline 3D), `render1D` and
   `renderSteering2D` in `viz.js` are exported but never called. The
   click-to-expand handler is a stub that returns null, with the original in a
   comment, and four click-to-expand tests are commented out in `test.mjs`.
   Delete it, or keep it for re-enabling?
-- [ ] Test gaps: nothing covers phone width, vocabulary switching, steering
+  - Deleted (2026-11-27): `render2D` (also uncalled), `render3D`, `render1D`,
+    `renderSteering2D`, the click-to-expand handler and its neighbor
+    styling, `searchEmb`, and the commented-out tests. viz.js 2,093 -> ~1,500
+    lines. All of it is in git history at f5e217a.
+- [x] Test gaps: nothing covers phone width, vocabulary switching, steering
   results, the 400K button, or the hardcoded prose claims. (The prose claims
   hold at both 10K and 50K: king → queen, doctor → nurse, and doctor →
   physician after steering. Added 2026-11-18: king : queen :: doctor gives
   nurse after steering, lead over physician 0.17 → 0.05.) Merged here: a
   duplicate entry saying the same thing.
+  - Done (2026-11-27). `testProseNumbers` loads both vector files in the page
+    and recomputes, at 10K and 50K: king 0.84 / queen 0.77 with nothing left
+    out, answer queen; doctor 0.87, nurse 0.77, physician 0.72, answer nurse;
+    physician is doctor's nearest neighbor; steering makes woman = man;
+    after steering both directions give physician; king : queen :: doctor
+    gives nurse before and after, lead 0.17 -> 0.05; the table's "after"
+    column equals each occupation's nearest neighbor. It also checks that
+    the prose still states those numbers. Vocabulary switching, phone width
+    and the 400K button were already or are now covered.
 - [x] References: BERT was cited as arXiv:1810.04805, but it was published at
   NAACL 2019.
   - Fixed: the References entry now says "In *NAACL*", and both BERT links
@@ -553,9 +639,17 @@ scripts were in a session scratchpad, not the repo.
 - [x] If the input-word exclusion gets discussed, add Nissim et al. (2020,
   *Computational Linguistics*) to the references.
   - Done with the exclusion disclosure (2026-11-02).
-- [ ] The co-occurrence figure is taken from the CS224U slides and linked as
+- [x] The co-occurrence figure is taken from the CS224U slides and linked as
   the source. Check whether reusing it is fine, or redraw it.
-- [ ] No social-preview metadata (`og:title`, `og:image`) and no publication
+  - Credited (2026-11-27, timv: "give credit for the borrowed figure"). The
+    old link was dead (404 since at least 2024-04). The figure is slide 7
+    ("Word x word") of Christopher Potts, "Distributed word representations:
+    overview", CS224U, Stanford, 2015 (checked against the Wayback Machine
+    copy of the PDF; local copy `references/potts2015vsm.pdf`). The slide
+    says the counts come from the IMDB data of Maas et al. (2011, ACL,
+    P11-1015). The caption now names both, with links, and both are in
+    References. Permission to reuse was not asked.
+- [x] No social-preview metadata (`og:title`, `og:image`) and no publication
   date on the page. Match whatever the blog does.
   - Date done (2026-11-27): the header shows "Nov 27, 2026" above the byline,
     with the blog's `<time datetime=... pubdate>` markup. Change it to the
@@ -582,10 +676,52 @@ scripts were in a session scratchpad, not the repo.
     "Closing Remarks", since the section also holds the how-it-was-made note
     and the issue link. `testAcknowledgments` matches either heading.
   - Social-preview metadata still open.
-- [ ] **Not yet reviewed:** most of `viz.js` (2.5K lines), including the
+  - Metadata done (2026-11-27): the blog's template has no `og:` tags; it
+    has `<meta name="author">` and a favicon, now added here too. Also added
+    `og:type`, `og:title`, `og:description`, `og:url` and
+    `twitter:card: summary`, with no image. An `og:image` (e.g. a hero
+    screenshot) is left for timv to decide.
+- [x] **Not yet reviewed:** most of `viz.js` (2.5K lines), including the
   subspace-animation math, the 2D→3D view search, and the steering-plot
   rendering. Also no desktop visual pass beyond the smoke tests, and no
   browser other than headless Chrome.
+  - Reviewed (2026-11-27, by a separate reviewer agent, reproducing what it
+    could). Correct: `subspaceScene` (steered points perpendicular to the
+    direction to 1e-9; direction = top eigenvector of C, oriented along the
+    sum of differences), `DimView` (2->3->2 and interrupted switches land 0.0
+    px off), MDS nesting, equal aspect everywhere, `spinFitZoom`,
+    `SteeringViz`'s joint-MDS indexing. Fixed: 1D labels cut off (see the
+    label item). Open, for timv (below). Also loaded in headless Firefox 161:
+    no errors, all 75 equations typeset, 13 plots, 3D spins.
+- [ ] **The subspace animation doesn't renormalize, but the text implies it
+  would be exact in 2D.** Found in the viz.js review (2026-11-27). The
+  caveat says "If the embeddings really were two-dimensional, the animation
+  would be exact" and that "the direction, the projection, and the
+  renormalization" happen out of view. The animation projects onto the line
+  through the centroid and never renormalizes. With real 2D unit vectors the
+  article's equation sends every word to one of two antipodal points; the
+  animation spreads them along a line (pairwise distances differ by up to
+  1.79; they match projection without renormalization to 4e-8). Step 5's
+  caption, $\overrightarrow{w}_{\text{steered}} = \overrightarrow{w} -
+  \overrightarrow{w}_{\mathcal{B}}$, also redefines $w_{\text{steered}}$
+  without the normalization. The caveat says "the 2D space you see on
+  screen", but the animation also runs in 3D. Possible fix (needs timv):
+  say the animation shows the projection only, and caption step 5
+  $\overrightarrow{w} - \overrightarrow{w}_{\mathcal{B}}$.
+- [ ] **Disclosure: eigenvalue bars have a 4 px minimum height**
+  (`createEigenSelector`, `minBarH = 4`; from the review). It fires: in the
+  digits plot $\lambda_2$ and $\lambda_3$ (2.8 and 1.7 px) both draw at 4 px
+  and look equal; also $\lambda_3$ in number words (1.1 px) and linked
+  (1.9 px). Said only in a code comment.
+- [ ] **NaN coordinates hidden for 1-2 word plots** (from the review). With
+  2 words MDS's 3D z is NaN, and `spinFitZoom`'s `|| 1` turns it into a
+  zoom of 1 (3D isn't reachable then). With 1 word (edit box), `_layouts`'
+  and `_geometry`'s `|| 1` hide a NaN y and the dot is drawn at cy = NaN,
+  i.e. invisibly. Not reachable from the article's own plots. Proposal:
+  require at least 3 words per plot and say so, or fail with an error.
+  Also `along === 0` in `subspaceScene` is an exact comparison; a value
+  near 0 would orient the arrow arbitrarily (doesn't happen on the
+  article's words).
 - [ ] The "far more aligned than random" claim (`index.html:308`) holds:
   woman−man vs she−he 0.64, woman−man vs queen−king 0.44, she−he vs
   queen−king 0.58. Random word-pair differences (top 20K words, 5000 draws):
@@ -810,7 +946,17 @@ scripts were in a session scratchpad, not the repo.
 
 ## Math Rendering
 
-- [ ] Switch from KaTeX to MathJax to match the blog template (which uses MathJax 3).
+- [x] Switch from KaTeX to MathJax to match the blog template (which uses MathJax 3).
+  - Done (2026-11-27): MathJax 3.2.2 `tex-svg-full` from cdnjs with
+    `svg: { fontCache: 'local' }` (timv's rule for all pages; the blog itself
+    uses `tex-mml-chtml`), same `$`/`$$` delimiters and `\defeq` macro.
+    Math added after load (the occupation table header, the animation's step
+    text, which used `katex.renderToString`) goes through `typesetMath(el)`.
+    Pseudo-math converted: the table header is now man : woman :: $X$ : ?
+    (was "<em>X</em> → ?"), "man→woman and woman→man" became "man : woman ::
+    doctor and woman : man :: doctor", and the explorer help uses $a$, $b$,
+    $c$, $\mathbf{C}$, $p$, $k$. Tests: >= 20 typeset equations, no MathJax
+    error, no KaTeX, no TeX delimiters left in visible text.
 
 ## Visual Design
 
@@ -1160,7 +1306,13 @@ caretaker homemaker doctor nurse programmer teacher wife husband soldier salespe
 - [x] Add edit button to each DSL-built plot.
    - Subtle pencil icon in top-right of figure-row, visible on hover. Toggles a textarea with the DSL, live re-rendering on change (debounced 500ms).
 
-- [ ] Add syntax help to the explorer (tooltip or collapsible reference).
+- [x] Add syntax help to the explorer (tooltip or collapsible reference).
+  - Done (2026-11-27): the list above the explorer now covers `word - word`,
+    `~` (with the optional label), `?`, both `>` forms and `= connect`, and a
+    short paragraph says what steering does there: $k = \min(p, 10)$, so with
+    10 pairs or fewer each pair's words become the same vector. (That
+    sentence also discloses the full-rank explorer steering noted under the
+    k item; timv may want different wording.)
   - Partly done (checked 2026-11-19): the article lists `word - word`, `?` and `>` above the explorer, but not `~` or `=`.
 
 

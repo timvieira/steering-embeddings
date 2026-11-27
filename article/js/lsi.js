@@ -246,7 +246,7 @@ function setupLSI(emb, vizInstances, { Embeddings, EmbeddingViz }) {
     const allWords = [...valid, ...lsiWords.filter(w => !valid.includes(w))];
     if (allWords.length >= 3) {
       vizInstances.push(new EmbeddingViz({
-        emb, searchEmb: emb,
+        emb,
         words: allWords,
         groups: [valid, lsiWords.filter(w => !valid.includes(w))],
         plotEl, eigenEl,
