@@ -578,6 +578,9 @@ scripts were in a session scratchpad, not the repo.
     editorial decisions are mine" -> "The framing and the final editorial
     decisions are mine." The method is Bolukbasi et al.'s and the article grew
     out of a homework co-written with David Mueller, so "the ideas" overclaimed.
+  - Renamed (2026-11-27, timv's pick): the "Acknowledgments" heading is now
+    "Closing Remarks", since the section also holds the how-it-was-made note
+    and the issue link. `testAcknowledgments` matches either heading.
   - Social-preview metadata still open.
 - [ ] **Not yet reviewed:** most of `viz.js` (2.5K lines), including the
   subspace-animation math, the 2D→3D view search, and the steering-plot

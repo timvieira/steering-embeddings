@@ -486,9 +486,9 @@ async function testFemineFirst() {
 
 async function testAcknowledgments() {
   const ackText = await page.evaluate(() => {
-    // Find Acknowledgments section by heading text
+    // Find the section that credits Mueller by its heading ("Closing Remarks", formerly "Acknowledgments")
     const headings = [...document.querySelectorAll('h2, h3')];
-    const ackH = headings.find(h => /acknowledg/i.test(h.textContent));
+    const ackH = headings.find(h => /acknowledg|closing remarks/i.test(h.textContent));
     if (!ackH) return '';
     let text = '';
     let el = ackH.nextElementSibling;
