@@ -698,7 +698,8 @@ async function testDoctorAfterDefinition() {
   const hl = await page.evaluate(() => {
     const svg = document.querySelector('#plot-doctor-after svg.plot');
     const labels = [...svg.querySelectorAll('text.word-label')];
-    return [...svg.querySelectorAll('circle.point')].map((c, i) => c.getAttribute('r') === '5' ? labels[i].textContent : null)
+    // The word is the label's first text node (a gray similarity may follow in a tspan).
+    return [...svg.querySelectorAll('circle.point')].map((c, i) => c.getAttribute('r') === '5' ? labels[i].firstChild.textContent : null)
       .filter(Boolean).sort();
   });
   test('Doctor after steering: highlights man, woman, doctor and physician',
