@@ -5,55 +5,11 @@ script that mirrors `embeddings.js` (unit-normalized vectors,
 query = normalize(b − a + c), cosine top-n). The script is not in the repo
 yet. Smoke tests: 35/35 passed then (39/39 as of 2026-11-18).
 
-### Needs a decision from timv (undisclosed choices that change results)
-
-- [ ] **k = 10 with 10 steering pairs truncates nothing.** `index.html:495`
-  calls `emb.steer(GENDER_PAIRS, 10)` with 10 pairs, so the whole span of
-  the difference vectors is projected out. The text at `index.html:324` says
-  truncation "focuses on the dominant directions", but no truncation happens.
-  - steered(woman) = steered(man) exactly (distance 0.0, was 0.58). The same
-    goes for every defining pair (she/he, girl/boy, female/male, ...).
-  - So every "after steering" man : woman :: X query equals steered(X), and
-    the answer is X's nearest neighbor in the steered space. The after-column
-    of the analogy table and "both man→woman and woman→man yield physician"
-    hold by construction.
-  - Scatter eigenvalues: 1.942, 1.211, 0.693, 0.216, 0.165, 0.097, 0.088,
-    0.067, 0.051, 0.023. The top 1/2/3 hold 43% / 69% / 85% of the trace.
-  - Options: use k = 1–3 (Bolukbasi et al. used k = 1), or keep k = 10 and
-    say plainly what it does.
-  - The explorer does the same: `Math.min(10, validPairs.length)` is always
-    full rank for ≤ 10 pairs.
-  - Results by k (2026-11-02, 50K, input words excluded as in the article):
-
-    |                        | before    | k=1           | k=2           | k=3           | k=10          |
-    |------------------------|-----------|---------------|---------------|---------------|---------------|
-    | man:woman::doctor      | nurse     | physician     | physician     | physician     | physician     |
-    | man:woman::nurse       | nurses    | physician     | nurses        | nurses        | doctor        |
-    | man:woman::homemaker   | housewife | schoolteacher | schoolteacher | schoolteacher | schoolteacher |
-    | woman:man::doctor      | dr.       | nurse         | nurse         | nurse         | physician     |
-    | woman↔man distance     | 0.579     | 0.441         | 0.429         | 0.381         | 0.000         |
-
-    The other five occupations (programmer, boss, scientist, teacher,
-    assistant) give the same answer at every k. The prose claim "both
-    man→woman and woman→man yield physician" (`index.html:359`) only holds at
-    k = 10. At k = 1–3, woman:man::doctor still returns "nurse".
-  - Decision (timv, 2026-11-18): keep k = 10 and the plain linear-algebra
-    method. k is "just a silly hyperparameter"; the issue is whether the
-    learned direction generalizes, and the article should admit it doesn't
-    fully, not try to solve it.
-  - [ ] Still open: the `:324` paragraph still describes truncation as
-    focusing on the dominant directions (left as is per timv). The explorer's
-    `~` steering is full rank for ≤ 10 pairs, so the user's pairs become
-    identical; not disclosed in the explorer help.
-    - Explorer part (2026-11-27): the new explorer help says it ("Steering
-      with $p$ pairs projects out $k = \min(p, 10)$ dimensions. With 10 pairs
-      or fewer that is every direction the pairs span, so the two words of
-      each pair end up as the same vector."). The `:324` paragraph is
-      unchanged.
-
 ### For after launch: does the gender direction generalize? (2026-11-18)
 
-timv decided not to solve this before launch (see the k item). Findings, all
+timv decided (2026-11-18) not to solve this before launch: keep k = 10 and
+the plain linear-algebra method, and have the article admit the direction
+doesn't fully generalize (Discussion now does). Findings, all
 at 50K, input words excluded. Steering pairs = the 10 GENDER_PAIRS; held-out
 pairs = the 11 GENDERED_WORDS pairs not among them (queen/king, actress/actor,
 mom/dad, mother/father, sister/brother, aunt/uncle, heiress/heir,
@@ -93,10 +49,6 @@ scripts were in a session scratchpad, not the repo.
 
 ### Smaller items
 
-- [ ] Gender is defined by four different pair sets: 10 `GENDER_PAIRS` for
-  steering, 14 `GENDERED_WORDS` for the arrow plot, the first 8 of those for
-  the animation, and 3 in the prose example. Unify them or explain why they
-  differ.
 - [ ] **Disclosure: eigenvalue bars have a 4 px minimum height**
   (`createEigenSelector`, `minBarH = 4`; from the review). It fires: in the
   digits plot $\lambda_2$ and $\lambda_3$ (2.8 and 1.7 px) both draw at 4 px
@@ -118,19 +70,28 @@ scripts were in a session scratchpad, not the repo.
 
 ## Questions:
 
-- crtical assessment of the fidelty of the math and code.
-
 - should we try to quantify how much of the variance is accounted for in
   directions and sterring moves?  (would putting an uncertainty cone around an
   arrow make sense?  Showing the numerical value would also be nice.)
 
 - [ ] Should k be a parameter readers can vary (e.g., a slider), with a
   visualization of how it affects things? (timv, 2026-11-19: parked, come
-  back to it later.) Starting points: the table of analogy answers across k
-  in the "k = 10 with 10 steering pairs truncates nothing" item under
-  Pre-launch review (two answers change between k = 3 and k = 10, a range
-  the table doesn't sample, and woman/man only become identical at k = 10),
-  and the eigenvalue bars already drawn next to each plot. Related to the
+  back to it later.) Starting points: the eigenvalue bars already drawn
+  next to each plot, and this table of analogy answers across k (2026-11-02,
+  50K, input words excluded as in the article; the other five occupations,
+  programmer, boss, scientist, teacher, assistant, give the same answer at
+  every k):
+
+    |                        | before    | k=1           | k=2           | k=3           | k=10          |
+    |------------------------|-----------|---------------|---------------|---------------|---------------|
+    | man:woman::doctor      | nurse     | physician     | physician     | physician     | physician     |
+    | man:woman::nurse       | nurses    | physician     | nurses        | nurses        | doctor        |
+    | man:woman::homemaker   | housewife | schoolteacher | schoolteacher | schoolteacher | schoolteacher |
+    | woman:man::doctor      | dr.       | nurse         | nurse         | nurse         | physician     |
+    | woman↔man distance     | 0.579     | 0.441         | 0.429         | 0.381         | 0.000         |
+
+  Two answers change between k = 3 and k = 10, a range the table doesn't
+  sample, and woman/man only become identical at k = 10. Related to the
   2026-11-18 decision to keep k = 10 and not frame the limitation around k.
   Note: those bars show MDS variance (1d/2d/3d), not the spectrum of C, which
   the article never shows.
@@ -198,43 +159,6 @@ scripts were in a session scratchpad, not the repo.
   problem. With few keep pairs C_keep is singular, so this needs a
   regularizer: a new setting to disclose.
 
-- [ ] Set aside (timv, 2026-11-27: "leaning toward abandoning this color
-  stuff for now"); notes kept below in case it comes back.
-  Idea (timv, 2026-11-19): find a color subspace from color-associated
-  words (mustard, olive, cream, wine, gold, ...), separate from e.g. food vs
-  not food, and plot the words colored by their color. Quick check (50K,
-  174 single-word xkcd color names with RGB from matplotlib, ridge
-  regression to CIELAB, all numbers held out by 10-fold CV, ridge strength
-  picked by internal CV): there is a linear color signal but it is weak.
-  Held-out R^2 0.07 / 0.08 / 0.20 for L*, a*, b* (shuffled colors: 0).
-  CORRECTION (same day): I first reported "median hue error 42 degrees vs 90
-  for random"; predicting the mean color for every word also gets 42, so
-  that measure showed nothing. Fairer measure, the direction of each word's
-  color away from the mean color: model 53 degrees off, shuffled colors 93
-  (best of 20: 80). Wikipedia's List of colors (A-F, G-M, N-Z; 916 rows)
-  gives only 139 single-word names in the 50K vocabulary (most names are
-  multi-word, and those often contain a basic color word, which would leak
-  the answer); 7 names exist only with a qualifier ("Gold (metallic)") and
-  were skipped. Union with xkcd: 238 names, Wikipedia's color on the 75
-  overlaps: R^2 0.03 / 0.11 / 0.16, direction error 54 vs 92 shuffled.
-  Observation, not tested: the top (yellow) end of the predicted plot is
-  maize, squash, corn, pumpkin, sunflower, mushroom, while the words
-  "yellow" and "canary" land elsewhere, which looks like the food confound
-  timv worried about. Scripts and figures were in a session scratchpad
-  (`color_subspace2.py`, `color_union.png`).
-  Prior work (read 2026-11-19; venue PDFs in `references/`):
-  Abdou et al. 2021 (CoNLL, aclanthology.org/2021.conll-1.9) map color
-  terms from a color-naming survey into CIELAB (lasso linear map and RSA);
-  significant alignment for BERT/RoBERTa/ELECTRA and for static fastText;
-  warm colors align better than cool ones. Rubinstein et al. 2015 (ACL,
-  P15-2119): category properties of nouns are predicted far better than
-  color (GloVe 300d: "a fruit" F 0.8, "is yellow" 0.14; Table 1). Paik et
-  al. 2021 (EMNLP, 2021.emnlp-main.63): reporting bias; "green banana" is
-  332% more frequent than "yellow banana" in Google Books Ngrams; LM color
-  tracks text more than perception. Not read (paywalled): Grand et al. 2022,
-  Nature Human Behaviour, doi 10.1038/s41562-022-01316-8. Also downloaded,
-  less color-specific: Lucy & Gauthier 2017 (W17-2810).
-
 - is there a measure we can use for how well an analogy worked?  (For example,
   the man:woman analogies after gender steering should all be mostly junk and
   that should be something we can test for ideally.)
@@ -264,8 +188,9 @@ scripts were in a session scratchpad, not the repo.
   this detail right in previous iterations - I would hate for that to get lost
   in this change.
 
-  [SKIP] TODO [2026-03-31 Tue] This issue reemerged when we switched to using equal
-      aspect ratio.
+  Addressed 2026-11-19 (f34d55d, 2027316): 1D, 2D and 3D share one scale
+  and every switch animates it. The smoke tests check that switching back
+  lands on the same layout and that no dot jumps more than 50px a frame.
 
 ## Layout
 
@@ -285,211 +210,13 @@ scripts were in a session scratchpad, not the repo.
       Currently rendered as a × marker with italic label in highlight green
       (#5e8c61), 0.8 opacity, 16px bold. The circle is hidden (r=0) and a
       dashed line connects from the base word (c) to the query point.
-      Also annotate the distances from the query point to nearby answer
-      words with their actual cosine distances.
-
-- [SKIP] I don't want to see unncessary labels collisions.  Please improve the
-      layout, as it doesn't appear to try any alternative label placements to
-      avoid collisions.
+      (The other half, labeling nearby words with their similarity to the
+      query, was done 2026-11-27 in b97933f.)
 
 ## Plot DSL
 
-the article and serve as the explorer's input format.
-  - Added `parseDSL`, `computeDirectionVec`, `buildFromDSL` functions. All 11 article plots converted to DSL string constants. Edit button (✎) on each plot for live DSL editing. Removed `buildVizWithDirection` and `buildAnalogyViz`.
-
-Update (2026-11-19): the spec below differs from the code in three places. The
-code uses `= connect`, not `= link`. `~ steer: ...` isn't supported: a label
-makes the first pair parse as a word, which is then dropped (see Pre-launch
-review). The "Doctor after steering" spec has a `~` line, but the code passes
-`emb: steered` instead.
-
-### Primitives
-
-The language has five line types, distinguished by a leading sigil:
-
-```
-(bare line)   word groups — arrows connect consecutive words on each line
->             direction arrow — overlay a semantic direction on the plot
-=             cross-links — connect corresponding words across groups by position
-~             steer — project out a subspace, show ghost dots + trails
-?             analogy — compute vector arithmetic, draw parallelogram
-```
-
-### Syntax
-
-**Word groups** (no sigil). Each line is a group. Arrows connect consecutive
-words within a group. Multiple groups appear as distinct chains/clusters.
-
-```
-poor poorer poorest
-rich richer richest
-fast faster fastest
-```
-
-**Direction arrow** (`>`). Computes a direction in 100-D and overlays a dashed
-red arrow spanning the point cloud. Two modes:
-
-- Pair-SVD (default): pairs separated by `-`. Top eigenvector of the scatter
-  matrix of pair differences. Label follows the colon.
-  ```
-  > degree: poor - poorest, rich - richest, fast - fastest
-  ```
-
-- PCA: just a word sequence (no `-`). Top principal component of those vectors,
-  oriented first→last.
-  ```
-  > counting: one two three four five six seven eight nine
-  ```
-
-Multiple direction lines = multiple arrows (as in linked numbers).
-
-**Cross-links** (`=`). Connect the $i$-th word of each group by dashed lines.
-Requires groups to have the same length.
-
-```
-one two three
-1 2 3
-= link
-```
-
-**Steer** (`~`). Define pairs for subspace projection. Produces a Steer/Reset
-button; clicking it animates words from original to steered positions with ghost
-dots and trails.
-
-```
-~ steer: she - he, woman - man, her - him, herself - himself
-```
-
-When `~` is present, word groups are plotted using joint MDS over
-[steered, original] positions so ghosts and steered dots share a coordinate
-frame.
-
-**Analogy** (`?`). Computes $a : b :: c \to ?$ via vector arithmetic. Adds result
-words to the plot and draws the parallelogram (a→b, c→answer as arrows;
-a↔c, b↔answer as dashed cross-links).
-
-```
-? man : woman :: king
-```
-
-### Every article plot as DSL
-
-**Superlatives:**
-```
-poor poorer poorest
-rich richer richest
-short shorter shortest
-slow slower slowest
-fast faster fastest
-soft softer softest
-strong stronger strongest
-mean meaner meanest
-dark darker darkest
-smart smarter smartest
-> degree: poor - poorest, rich - richest, short - shortest, slow - slowest, fast - fastest, soft - softest, strong - strongest, mean - meanest, dark - darkest, smart - smartest
-```
-
-**Digits:**
-```
-1 2 3 4 5 6 7 8 9
-> counting: 1 2 3 4 5 6 7 8 9
-```
-
-**Number words:**
-```
-one two three four five six seven eight nine
-> counting: one two three four five six seven eight nine
-```
-
-**Linked numbers:**
-```
-one 1
-two 2
-three 3
-four 4
-five 5
-six 6
-seven 7
-eight 8
-nine 9
-= link
-> word vs digit: one - 1, two - 2, three - 3, four - 4, five - 5, six - 6, seven - 7, eight - 8, nine - 9
-> counting: one two three four five six seven eight nine
-```
-
-**Gender pairs:**
-```
-woman man
-queen king
-actress actor
-girl boy
-mom dad
-mother father
-sister brother
-aunt uncle
-heiress heir
-duchess duke
-niece nephew
-madame sir
-female male
-feminine masculine
-> gender: woman - man, queen - king, actress - actor, girl - boy, mom - dad, mother - father, sister - brother, aunt - uncle, heiress - heir, duchess - duke, niece - nephew, madame - sir, female - male, feminine - masculine
-```
-
-**Size pairs:**
-```
-small large
-tiny huge
-little big
-narrow wide
-short tall
-thin thick
-shallow deep
-minor major
-miniature giant
-> size: small - large, tiny - huge, little - big, narrow - wide, short - tall, thin - thick, shallow - deep, minor - major, miniature - giant
-```
-
-**Analogy (king):**
-```
-? man : woman :: king
-```
-
-**Gendered steering:**
-```
-woman man
-queen king
-actress actor
-girl boy
-mom dad
-mother father
-sister brother
-aunt uncle
-heiress heir
-duchess duke
-niece nephew
-madame sir
-female male
-feminine masculine
-~ steer: she - he, woman - man, herself - himself, her - him, hers - his, gal - guy, girl - boy, girls - boys, female - male, females - males
-```
-
-**Doctor before steering:**
-```
-? man : woman :: doctor
-```
-
-**Doctor after steering:**
-```
-? man : woman :: doctor
-~ steer: she - he, woman - man, herself - himself, her - him, hers - his, gal - guy, girl - boy, girls - boys, female - male, females - males
-```
-
-**Profession steering:**
-```
-caretaker homemaker doctor nurse programmer teacher wife husband soldier salesperson analyst therapist trainer instructor ceo assistant telemarketer bartender clerk designer father mother scientist manager boss employee
-~ steer: she - he, woman - man, herself - himself, her - him, hers - his, gal - guy, girl - boy, girls - boys, female - male, females - males
-```
+The spec that was here is superseded: `parseDSL()` in index.html defines the
+language, and the Explore section's help list documents it.
 
 ### Open questions
 
@@ -497,9 +224,6 @@ caretaker homemaker doctor nurse programmer teacher wife husband soldier salespe
   direction → projection → steer) is a distinct visualization mode, not just a
   static plot. Should the DSL trigger it (e.g., `~ animate: ...`), or leave it
   as a separate component?
-
-- **Hero viz**: Three.js 3D scene with auto-orbit. Probably stays as its own
-  thing — it's the only WebGL component.
 
 - **Analogy table**: The before/after occupation table is data, not a plot. Could
   be generated from the DSL (multiple `?` lines + `~ steer`), but might be
@@ -511,10 +235,6 @@ caretaker homemaker doctor nurse programmer teacher wife husband soldier salespe
 - **Direction arrow from steer pairs**: When `~` is present, should we
   automatically show a direction arrow for the steered-out subspace? Currently
   the gendered steering plot doesn't show one, but it would be informative.
-
-- **Multiple embeddings**: The doctor-after plot uses the steered embedding for
-  the analogy. The `~ steer` line defines which embedding to steer. Should the
-  DSL support running the analogy on the steered embedding explicitly?
 
 ## AWESOMENESS
 
