@@ -97,21 +97,6 @@ scripts were in a session scratchpad, not the repo.
   steering, 14 `GENDERED_WORDS` for the arrow plot, the first 8 of those for
   the animation, and 3 in the prose example. Unify them or explain why they
   differ.
-- [ ] **Our steering differs from Bolukbasi et al.'s debiasing, but the
-  article implies they are the same** ("This operation is called
-  'debiasing' in Bolukbasi et al."). Checked against the NeurIPS PDF
-  (`references/bolukbasi2016.pdf`, pp. 5-7, 2026-11-19): their Neutralize
-  projects only the gender-neutral words N; gender-specific words (218 from
-  dictionary definitions, extended to 6,449 by a linear SVM, Sec. 5) are not
-  neutralized, and Equalize then centers each equality set (e.g.,
-  grandmother/grandfather) within B so that neutral words are equidistant
-  from its members. We project every word and have no Equalize, which is
-  why woman and man become identical. Their Step 1 scatter, with each
-  defining set centered on its mean, gives the same subspace as ours for
-  pairs. Soft debiasing (Step 2b) adds a term that preserves inner products
-  between all word vectors, with lambda = 0.2. Fig. 2 compares the
-  eigenvalue decay with that of ten random unit vectors. Decide whether to
-  say this in the article.
 - [ ] **The subspace animation doesn't renormalize, but the text implies it
   would be exact in 2D.** Found in the viz.js review (2026-11-27). The
   caveat says "If the embeddings really were two-dimensional, the animation
@@ -562,6 +547,3 @@ caretaker homemaker doctor nurse programmer teacher wife husband soldier salespe
       $WW^\top$. Intentionally simplified — the article is about embeddings and
       steering, not GloVe internals. The less GloVe-specific detail the better.
 
-## Boo-boos?
-
-- Added to acknowledgments section.
