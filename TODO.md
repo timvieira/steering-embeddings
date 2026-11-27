@@ -186,6 +186,27 @@ scripts were in a session scratchpad, not the repo.
   $\mathcal{B}$ after the pairs used to find it: gendered pairs give the
   gender subspace, size pairs the size subspace." (First version named only
   gender, in the generic paragraph that follows the size example; fixed.)
+- [x] **"Direction" no longer names the 10-dimensional subspace** (2026-11-27).
+  Steering removes a $k = 10$ subspace, but four places called it a
+  direction: the hero caption, "Gender is not the only such direction", the
+  Discussion's "Steering is only as good as the direction it removes..."
+  (three uses), and "shows up as a direction we can find and remove". All
+  now say "subspace" (the size-example line now says "concept"). Kept
+  "direction" where it means one vector: difference vectors, eigenvectors,
+  the plot arrows (top eigenvector), the animation (one direction in 2D),
+  and Ravfogel et al.'s "every direction a classifier can exploit". Left
+  alone: "word frequency distorts the learned direction" (Wang et al. 2020),
+  since rewording would change a claim about their paper without checking
+  it. Tests 56/56.
+
+- [x] **Margin note defining "direction" and "subspace"** (2026-11-27). The
+  article used both words without defining either. A margin note at the
+  first body use ("If gender is captured by a low-dimensional subspace")
+  says a direction is a unit vector and is the one-dimensional case of a
+  subspace. Checked in headless Chrome: math renders, no overlap with the
+  eigenvalue bars on desktop; hidden on phones like the other margin notes.
+  Tests 56/56.
+
 - [x] **Generic math made consistent** (2026-11-19). The k paragraph now
   says "our 10 gendered pairs" (it followed the size example, so "our 10
   defining pairs" was ambiguous). The animation's step text in `viz.js`

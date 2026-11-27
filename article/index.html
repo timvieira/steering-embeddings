@@ -216,7 +216,7 @@
 <span class="margin-note hero-legend">
   <span style="color: #4a6a8a;">&#9679;</span> Gendered words<br>
   <span style="color: #5e8c61;">&#9679;</span> Occupations<br><br>
-  Each dot is a word. Faded dots show original positions; bright dots show where they land after a gender direction is removed. Trails show the shift.
+  Each dot is a word. Faded dots show original positions; bright dots show where they land after the gender subspace is removed. Trails show the shift.
 </span>
 <div id="hero-viz" class="l-body-outset" style="margin: 0.5em auto 0;"></div>
 
@@ -321,14 +321,14 @@
 
 <p>The consistency of these analogies suggests that many word pairs share a common direction&mdash;one we can find systematically, not just stumble across in individual word pairs.</p>
 
-<p>Consider the difference vectors for several gendered pairs: $\overrightarrow{\text{woman}} - \overrightarrow{\text{man}}$, $\overrightarrow{\text{she}} - \overrightarrow{\text{he}}$, $\overrightarrow{\text{queen}} - \overrightarrow{\text{king}}$. If gender is captured by a low-dimensional subspace, these difference vectors should all point in roughly the same direction. And they do&mdash;they are far more aligned with each other than random pairs of vectors in 100-dimensional space would be.</p>
+<p>Consider the difference vectors for several gendered pairs: $\overrightarrow{\text{woman}} - \overrightarrow{\text{man}}$, $\overrightarrow{\text{she}} - \overrightarrow{\text{he}}$, $\overrightarrow{\text{queen}} - \overrightarrow{\text{king}}$. If gender is captured by a low-dimensional subspace,<label class="sidenote-number"></label><span class="margin-note">A <b>direction</b> is a unit vector, an arrow of length one. A <b>subspace</b> is everything you can reach by adding up multiples of some directions, none of which is a combination of the others. One direction gives a line through the origin, two give a plane, and $k$ give a $k$-dimensional subspace. A direction is the one-dimensional case.</span> these difference vectors should all point in roughly the same direction. And they do&mdash;they are far more aligned with each other than random pairs of vectors in 100-dimensional space would be.</p>
 
 <div class="figure-row l-body-outset">
   <div class="plot-container" id="plot-gender-pairs"></div>
   <div class="eigen-margin" id="eigen-gender-pairs"></div>
 </div>
 
-<p>Gender is not the only such direction. Here are word pairs that differ primarily in size:</p>
+<p>Gender is not the only concept that shows up this way. Here are word pairs that differ primarily in size:</p>
 
 <div class="figure-row l-body-outset">
   <div class="plot-container" id="plot-size-pairs"></div>
@@ -400,9 +400,9 @@
 
 <p>Projecting out a subspace discards information indiscriminately: if some gender-correlated information is genuinely useful for a downstream task&mdash;distinguishing "actress" from "actor," for example&mdash;it will be lost along with the unwanted stereotypical associations.</p>
 
-<p>Steering is only as good as the direction it removes, and that direction has to be learned from examples. It can be a poor fit: it may describe the example pairs rather than the concept, or the concept may not be linearly encoded at all, in which case no single direction captures it. Either way, the fit should be measured, for example by testing the direction on pairs that weren't used to learn it. Ours only partly passes: steering weakens gender in words it never saw but doesn't remove it, as the king : queen :: doctor example shows. <a href="https://aclanthology.org/N19-1061/">Gonen &amp; Goldberg (2019)</a> found the same for debiasing methods generally, and <a href="https://aclanthology.org/2020.acl-main.484/">Wang et al. (2020)</a> showed that word frequency distorts the learned direction.</p>
+<p>Steering is only as good as the subspace it removes, and that subspace has to be learned from examples. It can be a poor fit: it may describe the example pairs rather than the concept, or the concept may not be linearly encoded at all, in which case no subspace captures it. Either way, the fit should be measured, for example by testing the subspace on pairs that weren't used to learn it. Ours only partly passes: steering weakens gender in words it never saw but doesn't remove it, as the king : queen :: doctor example shows. <a href="https://aclanthology.org/N19-1061/">Gonen &amp; Goldberg (2019)</a> found the same for debiasing methods generally, and <a href="https://aclanthology.org/2020.acl-main.484/">Wang et al. (2020)</a> showed that word frequency distorts the learned direction.</p>
 
-<p>More recent work has explored alternatives: <a href="https://aclanthology.org/D18-1521/">Zhao et al. (2018)</a> proposed learning gender-neutral embeddings during training rather than correcting them post-hoc, and <a href="https://aclanthology.org/2020.acl-main.647/">Ravfogel et al. (2020)</a> proposed iteratively projecting out every direction a classifier can exploit, removing a concept more thoroughly than a single projection. <a href="https://proceedings.neurips.cc/paper_files/paper/2023/hash/d066d21c619d0a78c5b557fa3291a8f4-Abstract.html">Belrose et al. (2023)</a> do this in closed form, provably preventing any linear classifier from detecting the concept while changing the embeddings as little as possible. These methods address some of the limitations here, but the core idea&mdash;that a concept shared by many word pairs shows up as a direction we can find and remove&mdash;remains foundational. The same linear structure that makes analogies possible also makes steering possible.</p>
+<p>More recent work has explored alternatives: <a href="https://aclanthology.org/D18-1521/">Zhao et al. (2018)</a> proposed learning gender-neutral embeddings during training rather than correcting them post-hoc, and <a href="https://aclanthology.org/2020.acl-main.647/">Ravfogel et al. (2020)</a> proposed iteratively projecting out every direction a classifier can exploit, removing a concept more thoroughly than a single projection. <a href="https://proceedings.neurips.cc/paper_files/paper/2023/hash/d066d21c619d0a78c5b557fa3291a8f4-Abstract.html">Belrose et al. (2023)</a> do this in closed form, provably preventing any linear classifier from detecting the concept while changing the embeddings as little as possible. These methods address some of the limitations here, but the core idea&mdash;that a concept shared by many word pairs shows up as a subspace we can find and remove&mdash;remains foundational. The same linear structure that makes analogies possible also makes steering possible.</p>
 
 <h2>Explore</h2>
 
