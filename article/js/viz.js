@@ -1263,7 +1263,7 @@ function subspaceScene(Q, pairs) {
 /**
  * Step-by-step walkthrough of finding a direction from word pairs and projecting it out:
  *   0  arrows from each pair's first word to its second;
- *   1  the differences d_i moved to start at the centroid;
+ *   1  the differences z_i moved to start at the centroid;
  *   2  the direction (top eigenvector of sum_i z_i z_i^T);
  *   3  each word's component along it (dashed), and what is perpendicular to it
  *      (a line in 2D, a plane in 3D);
