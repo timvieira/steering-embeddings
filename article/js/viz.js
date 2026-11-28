@@ -1390,11 +1390,11 @@ class SubspaceAnimation {
     // TeX for MathJax, typeset below once the text is in the page.
     const km = (tex) => `$${tex}$`;
     const stepDescs = [
-      `Each arrow connects a word pair — e.g. ${km('\\overrightarrow{\\text{woman}}')} to ${km('\\overrightarrow{\\text{man}}')}.`,
-      `Translate each pair’s difference vector ${km('\\boldsymbol{\\delta}_i = \\overrightarrow{w}_i^+ - \\overrightarrow{w}_i^-')} to a common origin. They point in roughly the same direction.`,
-      `The top eigenvector of ${km('\\mathbf{C} = \\sum_{i=1}^{p} \\boldsymbol{\\delta}_i\\,\\boldsymbol{\\delta}_i^\\top')} gives the direction that best explains these differences.`,
-      `Each word’s component along the direction (its “gender component” ${km('\\overrightarrow{w}_{\\mathcal{B}}')}) is shown as a dashed line.`,
-      `Project out: ${km('\\overrightarrow{w} - \\overrightarrow{w}_{\\mathcal{B}}')}`,
+      `Each arrow connects a word pair, e.g., ${km('\\overrightarrow{\\text{woman}}')} to ${km('\\overrightarrow{\\text{man}}')}.`,
+      `Move each pair’s difference vector ${km('\\boldsymbol{\\delta}_i = \\overrightarrow{w}_i^+ - \\overrightarrow{w}_i^-')} to a common origin: they point in roughly the same direction.`,
+      `Take the top eigenvector of ${km('\\mathbf{C} = \\sum_{i=1}^{p} \\boldsymbol{\\delta}_i\\,\\boldsymbol{\\delta}_i^\\top')}: the direction that best explains these differences.`,
+      `Mark each word’s component along that direction (its “gender component” ${km('\\overrightarrow{w}_{\\mathcal{B}}')}) with a dashed line.`,
+      `Project it out: ${km('\\overrightarrow{w} - \\overrightarrow{w}_{\\mathcal{B}}')}`,
     ];
     const desc = d3.select(el).append('div').attr('class', 'anim-desc')
       .style('display', 'grid').style('font-size', '13px').style('color', '#555')

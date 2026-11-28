@@ -263,7 +263,7 @@
 <span class="margin-note hero-legend">
   <span style="color: #4a6a8a;">&#9679;</span> Gendered words<br>
   <span style="color: #5e8c61;">&#9679;</span> Occupations<br><br>
-  Each dot is a word. Faded dots show original positions; bright dots show where they land after the gender subspace is removed. Trails show the shift.
+  Each dot is a word. Faded dots mark where each word starts; bright dots, where it lands after the gender subspace is removed; trails, how it moves.
 </span>
 <div id="hero-viz" class="l-body-outset" style="margin: 0.5em auto 0;"></div>
 
@@ -289,11 +289,11 @@
 
 <p>Each row is a sparse, high-dimensional representation of a word. Words in similar contexts get similar rows, so the raw counts capture similarity&mdash;but not the kind of geometric structure that supports analogies (more on analogies below).</p>
 
-<p><a href="https://nlp.stanford.edu/projects/glove/">GloVe</a> (<a href="https://aclanthology.org/D14-1162/">Pennington et al., 2014</a>) learns embeddings by approximately factorizing the <b>log co-occurrence matrix</b>. Given a co-occurrence matrix $\mathbf{X} \in \mathbb{R}^{V \times V}$ over a vocabulary of $V$ words, where $\mathbf{X}_{ij}$ counts how often words $i$ and $j$ appear near each other, the goal is to find a low-dimensional vector $\overrightarrow{w}_i$ for each word such that dot products between vectors, after adjusting for per-word biases, reconstruct the log counts</p>
+<p><a href="https://nlp.stanford.edu/projects/glove/">GloVe</a> (<a href="https://aclanthology.org/D14-1162/">Pennington et al., 2014</a>) learns embeddings by approximately factorizing the <b>log co-occurrence matrix</b>. Given a co-occurrence matrix $\mathbf{X} \in \mathbb{R}^{V \times V}$ over a vocabulary of $V$ words, where $\mathbf{X}_{ij}$ counts how often words $i$ and $j$ appear near each other, the goal is to find a low-dimensional vector $\overrightarrow{w}_i$ for each word such that dot products between vectors approximate the log counts</p>
 
 <p>$$\overrightarrow{w}_i \cdot \overrightarrow{w}_j + \beta_i + \beta_j \approx \log \mathbf{X}_{ij}$$</p>
 
-<p>where $\beta_i$ and $\beta_j$ are per-word bias terms.<label class="sidenote-number"></label><span class="margin-note">Why the bias terms? Without them, a word like "the" that co-occurs frequently with everything would need a large vector magnitude to produce large dot products with every other word&mdash;distorting the geometry that encodes meaning. The biases $\beta_i$ absorb each word's baseline co-occurrence rate, freeing the vectors to focus on which words co-occur <em>more or less than expected</em>.</span> The parameters are fit by weighted least squares over all observed word pairs. This factorization does more than compress the data. Because the objective is a dot product, relationships between words become linear operations on the vectors. The result is a space with approximately linear structure&mdash;which is why analogies work and the subspace methods in this article are possible.</p>
+<p>where $\beta_i$ and $\beta_j$ are per-word bias terms.<label class="sidenote-number"></label><span class="margin-note">Why the bias terms? Without them, a word like <em>the</em> that co-occurs frequently with everything would need a large vector magnitude to produce large dot products with every other word&mdash;distorting the geometry that encodes meaning. The biases $\beta_i$ absorb each word's baseline co-occurrence rate, freeing the vectors to focus on which words co-occur <em>more or less than expected</em>.</span> The parameters are fit by weighted least squares over all observed word pairs. This factorization does more than compress the data. Because the model predicts log counts with dot products, relationships between words become linear operations on the vectors. The result is a space with approximately linear structure&mdash;which is what makes analogies, and this article's subspace methods, possible.</p>
 
 <p>In this article, we use 100-dimensional GloVe vectors trained on 6 billion tokens of text, normalized to unit length. All computations run in your browser.</p>
 
@@ -301,13 +301,13 @@
 
 <p>Do embeddings capture meaningful structure? We can check by visualizing groups of related words.</p>
 
-<p>Since our vectors are 100-dimensional, we project them to lower dimensions for plotting using <a href="https://en.wikipedia.org/wiki/Multidimensional_scaling"><b>MDS (multidimensional scaling)</b></a>, which finds a layout that best preserves pairwise distances. Use the eigenvalue bars next to each plot to switch between 1D, 2D, and 3D views. The percentage shows how much of the original distance structure is captured.</p>
+<p>Since our vectors are 100-dimensional, we project them to lower dimensions for plotting using <a href="https://en.wikipedia.org/wiki/Multidimensional_scaling"><b>MDS (multidimensional scaling)</b></a>, which finds a layout that best preserves pairwise distances. Use the eigenvalue bars next to each plot to switch between 1D, 2D, and 3D views.</p>
 
 <p>Let $\overrightarrow{w}_1, \dots, \overrightarrow{w}_n$ be the $D$-dimensional word vectors (for GloVe, $D = 100$) of $n$ chosen words. The goal of MDS is to find low-dimensional coordinates $(\mathbf{y}_1, \dots, \mathbf{y}_n)$ such that $\|\mathbf{y}_i - \mathbf{y}_j\| \approx \|\overrightarrow{w}_i - \overrightarrow{w}_j\|$ for every pair $i, j$.</p>
 
-<p>When the distances come from Euclidean vectors (as ours do), there is a closed-form solution known as <b>classical MDS</b>, which is equivalent to <a href="https://en.wikipedia.org/wiki/Principal_component_analysis">PCA</a> on the centered vectors: center the data, compute the covariance matrix, and take the top eigenvectors as coordinate axes. The eigenvalues $\lambda_1 \ge \lambda_2 \ge \cdots$ measure how much distance structure each dimension captures. The fraction of variance explained by the top $m$ dimensions is $\sum_{j=1}^{m} \lambda_j \big/ \sum_{j=1}^{D} \lambda_j$&mdash;this is the percentage shown next to each plot.</p>
+<p>When the distances come from Euclidean vectors (as ours do), there is a closed-form solution known as <b>classical MDS</b>, which is equivalent to <a href="https://en.wikipedia.org/wiki/Principal_component_analysis">PCA</a>: center the vectors, compute their covariance matrix, and take its top eigenvectors as coordinate axes. Its eigenvalues $\lambda_1 \ge \lambda_2 \ge \cdots$ measure how much distance structure each dimension captures. The fraction of variance explained by the top $m$ dimensions is $\sum_{j=1}^{m} \lambda_j \big/ \sum_{j=1}^{D} \lambda_j$&mdash;this is the percentage shown next to each plot.</p>
 
-<p>An important caveat: each plot below runs MDS on a small, hand-picked set of words&mdash;not the full 50,000-word vocabulary. The low-dimensional structure looks clean precisely because we are projecting a curated subset. Running MDS on the entire vocabulary would spread the variance across many more directions, and these tidy patterns would be harder to see. The structure is real&mdash;it exists in the full 100-dimensional space&mdash;but the clarity of these plots is partly a consequence of selecting words that share a common axis of variation.</p>
+<p>An important caveat: each plot below runs MDS on a small, hand-picked set of words&mdash;not the full 50,000-word vocabulary. Running MDS on the entire vocabulary would spread the variance across many more directions, and these tidy patterns would be harder to see. The structure is real&mdash;it exists in the full 100-dimensional space&mdash;but the plots look this clean primarily because we chose words that share a common axis of variation.</p>
 
 <h3>Word Families</h3>
 <p>Words from the same family mostly land near each other:</p>
@@ -324,17 +324,17 @@
 </div>
 
 <h3>Numbers</h3>
-<p>Digits and their word forms occupy distinct but parallel regions:</p>
+<p>Digits line up along a counting direction:</p>
 <div class="figure-row l-body-outset">
   <div class="plot-container" id="plot-numbers-digits"></div>
   <div class="eigen-margin" id="eigen-numbers-digits"></div>
 </div>
-<p>The same ordering emerges for number words:</p>
+<p>So do number words:</p>
 <div class="figure-row l-body-outset">
   <div class="plot-container" id="plot-numbers-words"></div>
   <div class="eigen-margin" id="eigen-numbers-words"></div>
 </div>
-<p>Written and numeric forms linked together:</p>
+<p>Linked, digits and their word forms occupy distinct but parallel regions:</p>
 <div class="figure-row l-body-outset">
   <div class="plot-container" id="plot-numbers-linked"></div>
   <div class="eigen-margin" id="eigen-numbers-linked"></div>
@@ -342,13 +342,13 @@
 
 <h2>Word Analogies</h2>
 
-<p>The superlatives already demonstrate analogies&mdash;poor is to poorer as rich is to richer&mdash;and the pattern generalizes. Analogous pairs share roughly the same difference vector. The classic example: "man is to woman as king is to queen" corresponds to</p>
+<p>The superlatives already demonstrate analogies&mdash;<em>poor</em> is to <em>poorer</em> as <em>rich</em> is to <em>richer</em>&mdash;and the pattern generalizes. Analogous pairs share roughly the same difference vector. The classic example: <em>man</em> is to <em>woman</em> as <em>king</em> is to <em>queen</em> corresponds to</p>
 
 <p>$$\overrightarrow{\text{man}} - \overrightarrow{\text{woman}} \approx \overrightarrow{\text{king}} - \overrightarrow{\text{queen}}$$</p>
 
-<p>More generally, $a : b :: c : d$ means $\overrightarrow{a} - \overrightarrow{b} \approx \overrightarrow{c} - \overrightarrow{d}$. Rearranging, we can solve for an unknown fourth word: $\overrightarrow{d} \approx \overrightarrow{c} - \overrightarrow{a} + \overrightarrow{b}$. To find $d$, we take the word whose vector has the highest cosine similarity<label class="sidenote-number"></label><span class="margin-note">$\cos(\overrightarrow{w}, \overrightarrow{w}') \defeq \dfrac{\overrightarrow{w} \cdot \overrightarrow{w}'}{\|\overrightarrow{w}\| \, \|\overrightarrow{w}'\|}$</span> to $\overrightarrow{c} - \overrightarrow{a} + \overrightarrow{b}$, leaving out $a$, $b$, and $c$ themselves. Leaving them out matters: otherwise the answer is usually $c$ itself (<a href="https://aclanthology.org/W16-2503/">Linzen, 2016</a>). For man : woman :: king, king scores 0.84 and queen 0.77, so queen is the answer only because king is ruled out. This rule has been standard since <a href="https://arxiv.org/abs/1301.3781">Mikolov et al. (2013)</a>, and it can make analogies look more striking than they are (<a href="https://aclanthology.org/2020.cl-2.7/">Nissim et al., 2020</a>).</p>
+<p>More generally, $a : b :: c : d$ means $\overrightarrow{a} - \overrightarrow{b} \approx \overrightarrow{c} - \overrightarrow{d}$. Rearranging, we can solve for an unknown fourth word: $\overrightarrow{d} \approx \overrightarrow{c} + (\overrightarrow{b} - \overrightarrow{a})$. To find $d$, we take the word whose vector has the highest cosine similarity<label class="sidenote-number"></label><span class="margin-note">$\cos(\overrightarrow{w}, \overrightarrow{w}') \defeq \dfrac{\overrightarrow{w} \cdot \overrightarrow{w}'}{\|\overrightarrow{w}\| \, \|\overrightarrow{w}'\|}$</span> to $\overrightarrow{c} + (\overrightarrow{b} - \overrightarrow{a})$, leaving out $a$, $b$, and $c$ themselves. Leaving them out matters: otherwise the answer is usually $c$ itself (<a href="https://aclanthology.org/W16-2503/">Linzen, 2016</a>). For man : woman :: king, <em>king</em> scores 0.84 and <em>queen</em> 0.77, so <em>queen</em> is the answer only because <em>king</em> is ruled out. This rule has been standard since <a href="https://arxiv.org/abs/1301.3781">Mikolov et al. (2013)</a>, and it can make analogies look more striking than they are (<a href="https://aclanthology.org/2020.cl-2.7/">Nissim et al., 2020</a>).</p>
 
-<p>Why does this work? "King" and "queen" appear in many of the same contexts&mdash;royalty, thrones, crowns&mdash;so their co-occurrence patterns are similar. They differ mainly in gendered contexts, and that difference is the same one that separates "man" from "woman." Because GloVe embeds words so that dot products approximate log co-occurrence counts, these shared and differing patterns become geometric structure: the difference vector $\overrightarrow{\text{king}} - \overrightarrow{\text{queen}}$ points in roughly the same direction as $\overrightarrow{\text{man}} - \overrightarrow{\text{woman}}$.</p>
+<p>Why does this work? <em>King</em> and <em>queen</em> appear in many of the same contexts&mdash;royalty, thrones, crowns&mdash;so their co-occurrence patterns are similar. They differ mainly in gendered contexts, and that difference is the same one that separates <em>man</em> from <em>woman</em>. Because GloVe embeds words so that dot products approximate log co-occurrence counts, these shared and differing patterns become geometric structure: the difference vector $\overrightarrow{\text{king}} - \overrightarrow{\text{queen}}$ points in roughly the same direction as $\overrightarrow{\text{man}} - \overrightarrow{\text{woman}}$.</p>
 
 <div class="figure-row l-body-outset">
   <div class="plot-container" id="plot-analogy-king"></div>
@@ -373,9 +373,9 @@
 
 <h2>Identifying Subspaces</h2>
 
-<p>The consistency of these analogies suggests that many word pairs share a common direction&mdash;one we can find systematically, not just stumble across in individual word pairs.</p>
+<p>The consistency of these analogies suggests that many word pairs share a common direction&mdash;one we can find systematically rather than stumble across one pair at a time.</p>
 
-<p>Consider the difference vectors for several gendered pairs: $\overrightarrow{\text{woman}} - \overrightarrow{\text{man}}$, $\overrightarrow{\text{she}} - \overrightarrow{\text{he}}$, $\overrightarrow{\text{queen}} - \overrightarrow{\text{king}}$. If gender is captured by a low-dimensional subspace,<label class="sidenote-number"></label><span class="margin-note">A <b>direction</b> is a unit vector, an arrow of length one. A <b>subspace</b> is everything you can reach by adding up multiples of some directions, none of which is a combination of the others. One direction gives a line through the origin, two give a plane, and $k$ give a $k$-dimensional subspace. A direction is the one-dimensional case.</span> these difference vectors should all point in roughly the same direction. And they do&mdash;they are far more aligned with each other than random pairs of vectors in 100-dimensional space would be: the cosines between these three are 0.44 to 0.64, while for the differences of random word pairs, 99% fall below 0.31.</p>
+<p>Consider the difference vectors for several gendered pairs: $\overrightarrow{\text{woman}} - \overrightarrow{\text{man}}$, $\overrightarrow{\text{she}} - \overrightarrow{\text{he}}$, $\overrightarrow{\text{queen}} - \overrightarrow{\text{king}}$. If gender is captured by a low-dimensional subspace,<label class="sidenote-number"></label><span class="margin-note">A <b>direction</b> is a unit vector, an arrow of length one. A <b>subspace</b> is everything you can reach by adding up multiples of some directions, none of which is a combination of the others. One direction gives a line through the origin, two give a plane, and $k$ give a $k$-dimensional subspace.</span> these difference vectors should all point in roughly the same direction. And they do, far more than chance: the cosines between these three are 0.44 to 0.64, while 99% of cosines between differences of random word pairs fall below 0.31.</p>
 
 <div class="figure-row l-body-outset">
   <div class="plot-container" id="plot-gender-pairs"></div>
@@ -389,13 +389,13 @@
   <div class="eigen-margin" id="eigen-size-pairs"></div>
 </div>
 
-<p>To find this subspace systematically, we collect many such pairs and compute a scatter matrix from their difference vectors. Given $p$ pairs $(w_i^+, w_i^-)$, let $\boldsymbol{\delta}_i \defeq \overrightarrow{w}_i^+ - \overrightarrow{w}_i^-$ be the difference vector for the $i$<sup>th</sup> pair. The scatter matrix $\mathbf{C} \defeq \sum_{i=1}^{p} \boldsymbol{\delta}_i \, \boldsymbol{\delta}_i^\top$ is a $D \times D$ positive semidefinite matrix whose eigenvectors point in the directions of greatest variation among the difference vectors. Taking the eigendecomposition $\mathbf{C} = \mathbf{U} \boldsymbol{\Lambda} \mathbf{U}^\top$ and keeping the top-$k$ columns of $\mathbf{U}$ gives an orthogonal basis $\mathcal{B} = \{\overrightarrow{u}_1, \dots, \overrightarrow{u}_k\}$ for the subspace that best explains the pair differences. We name $\mathcal{B}$ after the pairs used to find it: gendered pairs give the gender subspace, size pairs the size subspace. The name is a label, not a guarantee. Ranking the 10,000 most common words along $\overrightarrow{u}_1$ puts pregnancy, babies, mothers, and women's names at one end, and defensive, tackle, NFL, and men's names at the other: gender, mixed with the topics the text pairs with it.</p>
+<p>To find such a subspace systematically, we collect many such pairs and compute a scatter matrix from their difference vectors. Given $p$ pairs $(w_i^+, w_i^-)$, let $\boldsymbol{\delta}_i \defeq \overrightarrow{w}_i^+ - \overrightarrow{w}_i^-$ be the difference vector for the $i$<sup>th</sup> pair. The scatter matrix $\mathbf{C} \defeq \sum_{i=1}^{p} \boldsymbol{\delta}_i \, \boldsymbol{\delta}_i^\top$ is a $D \times D$ positive semidefinite matrix whose top eigenvector is the unit vector $\overrightarrow{u}$ that maximizes $\sum_{i=1}^{p} (\overrightarrow{u} \cdot \boldsymbol{\delta}_i)^2$. Taking the eigendecomposition $\mathbf{C} = \mathbf{U} \boldsymbol{\Lambda} \mathbf{U}^\top$ and keeping the top-$k$ columns of $\mathbf{U}$ gives an orthonormal basis $\mathcal{B} = \{\overrightarrow{u}_1, \dots, \overrightarrow{u}_k\}$ for the subspace that best explains the pair differences. We name $\mathcal{B}$ after the pairs used to find it: gendered pairs give the gender subspace, size pairs the size subspace. The name is a label, not a guarantee. Ranking the 10,000 most common words along $\overrightarrow{u}_1$ puts <em>pregnancy</em>, <em>babies</em>, <em>mothers</em>, and women's names at one end, and <em>defensive</em>, <em>tackle</em>, <em>NFL</em>, and men's names at the other: gender, mixed with the topics the text pairs with it.</p>
 
-<p>Since $\mathbf{C}$ is a sum of $p$ rank-one matrices, it has rank at most $p$&mdash;so with 10 word pairs, at most 10 eigenvalues are nonzero. Truncating to $k \le p$ focuses on the dominant directions and discards weaker ones. Choosing $k$ involves a tradeoff: too small and you miss secondary directions of the concept (e.g., gender correlates with both pronouns and names, which may not be collinear); too large and you start removing variation unrelated to the concept, distorting the embedding. In practice, examining the eigenvalue spectrum of $\mathbf{C}$ helps&mdash;a sharp drop after the first few eigenvalues suggests the concept is low-dimensional. <a href="https://proceedings.neurips.cc/paper/2016/hash/a486cd07e4ac3d270571622f4f316ec5-Abstract.html">Bolukbasi et al. (2016)</a> used $k = 1$; in this article, we use $k = 10$, the full rank of our 10 gendered pairs. With 10 pairs in a 100-dimensional space, this removes 10 of the 100 dimensions. Our 10 pairs are pronouns and basic gender words: she/he, her/him, hers/his, herself/himself, woman/man, girl/boy, girls/boys, gal/guy, female/male, and females/males. Pairs like queen/king are left out, so we can test on them below.</p>
+<p>Since $\mathbf{C}$ is a sum of $p$ rank-one matrices, it has rank at most $p$&mdash;so with 10 word pairs, at most 10 eigenvalues are nonzero. Truncating to $k \le p$ focuses on the dominant directions and discards weaker ones. Choosing $k$ involves a tradeoff: too small and we miss secondary directions of the concept (e.g., pronouns and names may carry gender along different directions); too large and we remove variation unrelated to the concept, distorting the embedding. In practice, examining the eigenvalue spectrum of $\mathbf{C}$ helps&mdash;a sharp drop after the first few eigenvalues suggests the concept is low-dimensional. <a href="https://proceedings.neurips.cc/paper/2016/hash/a486cd07e4ac3d270571622f4f316ec5-Abstract.html">Bolukbasi et al. (2016)</a> used $k = 1$; in this article, we use $k = 10$, the full rank of our 10 gendered pairs. With 10 pairs in a 100-dimensional space, this removes 10 of the 100 dimensions. Our 10 pairs are pronouns and basic gender words: <em>she</em>/<em>he</em>, <em>her</em>/<em>him</em>, <em>hers</em>/<em>his</em>, <em>herself</em>/<em>himself</em>, <em>woman</em>/<em>man</em>, <em>girl</em>/<em>boy</em>, <em>girls</em>/<em>boys</em>, <em>gal</em>/<em>guy</em>, <em>female</em>/<em>male</em>, and <em>females</em>/<em>males</em>. Pairs like <em>queen</em>/<em>king</em> are left out, so we can test on them below.</p>
 
 <h2>Steering by Subspace Projection</h2>
 
-<p>Once we have a subspace, we can <b>steer</b> the embeddings by projecting it out. <a href="https://proceedings.neurips.cc/paper/2016/hash/a486cd07e4ac3d270571622f4f316ec5-Abstract.html">Bolukbasi et al. (2016)</a> call a related operation "debiasing". Theirs differs from ours: they remove the subspace only from words that should be gender-neutral, such as occupations, and keep pairs like grandmother/grandfather apart. We remove it from every word. We say "steering" because the same operation applies to any subspace, not only to bias.</p>
+<p>Once we have a subspace, we can <b>steer</b> the embeddings by projecting it out. <a href="https://proceedings.neurips.cc/paper/2016/hash/a486cd07e4ac3d270571622f4f316ec5-Abstract.html">Bolukbasi et al. (2016)</a> call a related operation <em>debiasing</em>. Theirs differs from ours: they remove the subspace only from words that should be gender-neutral, such as occupations, and keep pairs like <em>grandmother</em>/<em>grandfather</em> apart. We remove it from every word. We say <em>steering</em> because the same operation applies to any subspace, not only to bias.</p>
 
 <p>The idea is simple: to remove a concept, subtract each word's projection onto that subspace and renormalize.</p>
 
@@ -404,9 +404,9 @@
 \text{where} \quad \overrightarrow{w}_{\mathcal{B}} &\defeq \sum_{j=1}^{k} (\overrightarrow{w} \cdot \overrightarrow{u}_j) \, \overrightarrow{u}_j
 \end{aligned}$$</p>
 
-<p>This removes each word's component along the chosen subspace and keeps the rest of the vector. The renormalization step is not inherent to the projection&mdash;it is a consequence of working with unit-length vectors. Since we measure similarity by cosine similarity (i.e., dot products between unit vectors), we renormalize after projection to stay on the unit sphere.</p>
+<p>This removes each word's component along the chosen subspace and keeps the rest of the vector. The renormalization step is not inherent to the projection&mdash;it is a consequence of working with unit-length vectors. Our similarity is a dot product, which equals cosine similarity only for unit vectors, so we renormalize after projection to stay on the unit sphere.</p>
 
-<p>The animation below walks through the full pipeline: starting from gendered word pairs, translating their difference vectors to a common origin to reveal a shared direction, then projecting that direction out. A caveat: the animation runs in the 2D or 3D layout you see, not in the original 100 dimensions, and it shows the projection without the renormalization. In 100 dimensions, the direction, the projection, and the renormalization all happen in a space we cannot visualize directly&mdash;MDS gives us a faithful summary of distances, but not of directions.</p>
+<p>The animation below walks through the full pipeline: it starts from gendered word pairs, moves their difference vectors to a common origin to reveal a shared direction, and projects that direction out. A caveat: the animation runs in the 2D or 3D layout you see, not in the original 100 dimensions, and it shows the projection without the renormalization. In 100 dimensions, the direction, the projection, and the renormalization all happen in a space we cannot visualize directly&mdash;MDS gives us a faithful summary of distances, but not of directions.</p>
 
 <div class="figure-row l-body-outset">
   <div class="plot-container" id="plot-subspace-anim"></div>
@@ -422,30 +422,30 @@
 
 <h2>Steering in Action</h2>
 
-<p>Before steering, the analogy man : woman :: doctor yields "nurse." As with king, the word most similar to $\overrightarrow{\text{doctor}} + (\overrightarrow{\text{woman}} - \overrightarrow{\text{man}})$ is doctor itself (0.87). Next comes nurse (0.77), ahead of physician (0.72), which is doctor's nearest neighbor. That nurse outranks physician reflects a gendered association in the embeddings:</p>
+<p>Before steering, the analogy man : woman :: doctor yields <em>nurse</em>. As with <em>king</em>, the word most similar to $\overrightarrow{\text{doctor}} + (\overrightarrow{\text{woman}} - \overrightarrow{\text{man}})$ is <em>doctor</em> itself (0.87). Next comes <em>nurse</em> (0.77), ahead of <em>physician</em> (0.72), which is <em>doctor</em>'s nearest neighbor. That <em>nurse</em> outranks <em>physician</em> reflects a gendered association in the embeddings:</p>
 
 <div class="figure-row l-body-outset">
   <div class="plot-container" id="plot-doctor-before"></div>
   <div class="eigen-margin" id="eigen-doctor-before"></div>
 </div>
-<p>After steering, both man : woman :: doctor and woman : man :: doctor yield "physician." But this result is guaranteed: woman/man is one of the pairs we used to find the subspace, and steering makes $\overrightarrow{\text{woman}}$ and $\overrightarrow{\text{man}}$ identical, so the analogy reduces to doctor's nearest neighbor:</p>
+<p>After steering, both man : woman :: doctor and woman : man :: doctor yield <em>physician</em>. But this result is guaranteed: <em>woman</em>/<em>man</em> is one of the pairs we used to find the subspace, and steering makes $\overrightarrow{\text{woman}}$ and $\overrightarrow{\text{man}}$ identical, so the analogy reduces to <em>doctor</em>'s nearest neighbor:</p>
 
 <div class="figure-row l-body-outset">
   <div class="plot-container" id="plot-doctor-after"></div>
   <div class="eigen-margin" id="eigen-doctor-after"></div>
 </div>
 
-<p>A fairer test uses a pair that steering never saw. There, gender survives: king : queen :: doctor still yields "nurse," though its lead over physician shrinks from 0.17 to 0.05.</p>
+<p>A fairer test uses a pair that steering never saw. There, gender survives: king : queen :: doctor still yields <em>nurse</em>, though its lead over <em>physician</em> shrinks from 0.17 to 0.05.</p>
 
 <h2>Discussion</h2>
 
 <p>Subspace projection removes directions learned from example pairs and leaves the rest of each vector unchanged, apart from renormalization. It has limitations worth noting.</p>
 
-<p>Projecting out a subspace discards information indiscriminately: if some gender-correlated information is genuinely useful for a downstream task&mdash;distinguishing "actress" from "actor," for example&mdash;it will be lost along with the unwanted stereotypical associations.</p>
+<p>Projecting out a subspace discards information indiscriminately: if some gender information is useful for a downstream task&mdash;distinguishing <em>actress</em> from <em>actor</em>, for example&mdash;it will be lost along with the unwanted stereotypical associations.</p>
 
 <p>Steering is only as good as the subspace it removes, and that subspace has to be learned from examples. It can be a poor fit: it may describe the example pairs rather than the concept, or the concept may not be linearly encoded at all, in which case no subspace captures it. Either way, the fit should be measured, for example by testing the subspace on pairs that weren't used to learn it. Ours only partly passes: steering weakens gender in words it never saw but doesn't remove it, as the king : queen :: doctor example shows. <a href="https://aclanthology.org/N19-1061/">Gonen &amp; Goldberg (2019)</a> found the same for debiasing methods generally, and <a href="https://aclanthology.org/2020.acl-main.484/">Wang et al. (2020)</a> showed that word frequency distorts the learned direction.</p>
 
-<p>More recent work has explored alternatives: <a href="https://aclanthology.org/D18-1521/">Zhao et al. (2018)</a> proposed learning gender-neutral embeddings during training rather than correcting them post hoc, and <a href="https://aclanthology.org/2020.acl-main.647/">Ravfogel et al. (2020)</a> proposed iteratively projecting out every direction a classifier can exploit, removing a concept more thoroughly than a single projection. <a href="https://proceedings.neurips.cc/paper_files/paper/2023/hash/d066d21c619d0a78c5b557fa3291a8f4-Abstract.html">Belrose et al. (2023)</a> do this in closed form, provably preventing any linear classifier from detecting the concept while changing the embeddings as little as possible. These methods address some of the limitations here, but the core idea&mdash;that a concept shared by many word pairs shows up as a subspace we can find and remove&mdash;remains foundational. The same linear structure that makes analogies possible also makes steering possible.</p>
+<p>More recent work has explored alternatives: <a href="https://aclanthology.org/D18-1521/">Zhao et al. (2018)</a> proposed learning gender-neutral embeddings during training rather than correcting them post hoc, and <a href="https://aclanthology.org/2020.acl-main.647/">Ravfogel et al. (2020)</a> proposed iteratively projecting out every direction a classifier can exploit, removing a concept more thoroughly than a single projection. <a href="https://proceedings.neurips.cc/paper_files/paper/2023/hash/d066d21c619d0a78c5b557fa3291a8f4-Abstract.html">Belrose et al. (2023)</a> did this in closed form, provably preventing any linear classifier from detecting the concept while changing the embeddings as little as possible. These methods address some of the limitations here, but the core idea&mdash;that a concept shared by many word pairs shows up as a subspace we can find and remove&mdash;remains foundational. The same linear structure that makes analogies possible also makes steering possible.</p>
 
 <h2>Explore</h2>
 
@@ -458,7 +458,7 @@
   <li><code>&gt; label: w1 w2 w3</code> &mdash; direction arrow: the top principal component of the words, pointing from the first to the last.</li>
   <li><code>= connect</code> &mdash; also join the $i$<sup>th</sup> word of each line to the $i$<sup>th</sup> word of the next.</li>
 </ul>
-<p style="font-size: 14px;">With steering pairs, the plot shows where each word starts and where steering moves it, or, if there is an analogy line, the analogy solved after steering. Steering with $p$ pairs projects out $k = \min(p, 10)$ dimensions. With 10 pairs or fewer that is every direction the pairs span, so the two words of each pair end up as the same vector.</p>
+<p style="font-size: 14px;">With steering pairs, the plot shows where each word starts and where steering moves it, or, if there is an analogy line, the analogy solved after steering. Steering with $p$ pairs projects out $k = \min(p, 10)$ dimensions. With 10 pairs or fewer, that is every direction the pairs span, so the two words of each pair end up as the same vector.</p>
 
 <div class="dsl-editor" style="margin-left: 0;">
 <textarea id="explorer-input" rows="8">doctor

@@ -762,7 +762,7 @@ async function testProseNumbers() {
   const bytes = name => +html.match(new RegExp(`data/glove-${name}\\.bin',\\s*label: '[^']*', bytes: (\\d+)`))[1];
   const prose = await page.evaluate(() => document.querySelector('.entry-content').innerText.replace(/\s+/g, ' '));
   for (const phrase of ['king scores 0.84 and queen 0.77', 'doctor itself (0.87)', 'nurse (0.77), ahead of physician (0.72)',
-    'shrinks from 0.17 to 0.05', 'the cosines between these three are 0.44 to 0.64', '99% fall below 0.31',
+    'shrinks from 0.17 to 0.05', 'the cosines between these three are 0.44 to 0.64', '99% of cosines between differences of random word pairs fall below 0.31',
     'puts pregnancy, babies, mothers, and women\'s names at one end, and defensive, tackle, NFL, and men\'s names at the other'])
     test(`Prose states "${phrase}"`, prose.includes(phrase));
   for (const name of ['small', 'medium']) {
