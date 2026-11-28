@@ -3,7 +3,7 @@
 Numbers below were computed on the 50K vocabulary with a one-off Python
 script that mirrors `embeddings.js` (unit-normalized vectors,
 query = normalize(b − a + c), cosine top-n). The script is not in the repo
-yet. Smoke tests: 35/35 passed then (39/39 as of 2026-11-18).
+yet.
 
 ### For after launch: does the gender direction generalize? (2026-11-18)
 
@@ -37,17 +37,6 @@ scripts were in a session scratchpad, not the repo.
   at k = 1 it gets 12, RBF SVM 12, 5-NN 10. king : queen :: doctor still
   gives nurse in every setting (lead 0.06 with 55 pairs). Caveats: one
   split, 22 test words, pairs chosen by Claude.
-- [ ] **Open: say what the direction ranks?** The words at its two ends
-  (she: pregnancy, babies, divorced, mothers, female names; he: nfl,
-  tackle, league, players, male names) are the most direct answer to
-  "what does this subspace mean": gender mixed with newswire topic.
-  Ask timv whether a sentence on this belongs in "Identifying Subspaces".
-
-### Smaller items
-
-- [ ] `along === 0` in `subspaceScene` is an exact comparison; a value
-  near 0 would orient the direction arrow arbitrarily (doesn't happen on
-  the article's words). From the viz.js review, 2026-11-27.
 
 ## Questions:
 
@@ -153,36 +142,6 @@ scripts were in a session scratchpad, not the repo.
 - Are there places that are lacking mathematical detail or rigor?  (E.g., matrix
   factorization, and MDS explanation are a bit weak.)
 
-- AI explanation of surprising analogies — currently an "explain?" link that
-  opens Perplexity with a pre-filled query. Inline display would be better but
-  blocked by CORS (can't fetch from perplexity.ai in the browser). Options:
-  - **Link out to Perplexity** (current) — works, no server needed, but leaves the page.
-  - **Proxy server** — would allow inline display but breaks "runs entirely in the browser."
-  - **Perplexity API** — requires API key, not free, can't embed key in client JS.
-  - **iframe** — Perplexity blocks framing (X-Frame-Options).
-  - Could revisit if we ever add a backend, or if a free chat API with CORS support appears.
-
-## Layout
-
-- [ ] Show an embedding visualization as early as possible — ideally right under
-      the first paragraph, before the co-occurrence matrix explanation. Give the
-      reader something concrete before the theory. Options:
-      - Show raw embedding vectors for a few words (e.g., cat, dog, king, queen)
-        as 100-dimensional lists of numbers. Then show that cat/dog are close
-        (high similarity) while cat/king are far (low similarity). Makes
-        "a list of numbers" tangible before jumping to co-occurrence matrices.
-      - An MDS plot of a small word group early on.
-      - Both: raw vectors first, then the plot.
-
-## Visual Design
-
-- [ ] Finetune the appearance of the query point in analogy plots.
-      Currently rendered as a × marker with italic label in highlight green
-      (#5e8c61), 0.8 opacity, 16px bold. The circle is hidden (r=0) and a
-      dashed line connects from the base word (c) to the query point.
-      (The other half, labeling nearby words with their similarity to the
-      query, was done 2026-11-27 in b97933f.)
-
 ## Plot DSL
 
 The spec that was here is superseded: `parseDSL()` in index.html defines the
@@ -190,31 +149,6 @@ language, and the Explore section's help list documents it.
 
 ### Open questions
 
-- **Subspace animation**: The 5-step walkthrough (pairs → differences →
-  direction → projection → steer) is a distinct visualization mode, not just a
-  static plot. Should the DSL trigger it (e.g., `~ animate: ...`), or leave it
-  as a separate component?
-
-- **Neighbor count for analogies**: `? man : woman :: king` currently shows 10
-  results. Should the count be configurable (`? man : woman :: king @ 5`)?
-
 - **Direction arrow from steer pairs**: When `~` is present, should we
   automatically show a direction arrow for the steered-out subspace? Currently
   the gendered steering plot doesn't show one, but it would be informative.
-
-## AWESOMENESS
-
-- [ ] In the steering animations, it's a little hard to figure out what exactly
-  is going on.  I wonder if there is some way to use the step-by-step animation
-  here.  Maybe we can show the influence of the gendered pairs is a better way,
-  e.g., are all points moving in a common gender direction, can we actually see
-  it in the MDS plot?  How do we interpret the steering movements?
-
-## Math review
-
-### Hard
-
-- [SKIP] GloVe uses two separate embedding matrices ($W$ and $\tilde{W}$), not
-      $WW^\top$. Intentionally simplified — the article is about embeddings and
-      steering, not GloVe internals. The less GloVe-specific detail the better.
-
