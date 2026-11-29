@@ -717,7 +717,26 @@ async function testExplorerSyntax() {
   test('Explorer: two words ask for a third instead of drawing NaN coordinates', r.status.includes('Need at least 3 words'), r.status);
   const help = await page.evaluate(() => [...document.querySelectorAll('h2')].find(h => h.textContent === 'Explore')
     ?.nextElementSibling?.nextElementSibling?.innerText || '');
-  test('Explorer help lists ~ and = connect', help.includes('~ a - b, c - d') && help.includes('= connect'));
+  test('Explorer help lists ~, = connect and # label', help.includes('~ a - b, c - d') && help.includes('= connect') && help.includes('# label'));
+
+  // Lassos ("# label" blocks): one outline per block, around that block's words, drawn
+  // without NaN in 2D, 1D and 3D; a label with no word lines under it is reported.
+  const lassos = () => page.evaluate(() => [...document.querySelectorAll('#plot-explorer g.lasso')].map(g => ({
+    label: g.querySelector('text').textContent, members: g.__data__.members.length,
+    ok: !/NaN|undefined/.test((g.querySelector('path').getAttribute('d') || 'NaN') + g.querySelector('text').getAttribute('x')),
+  })));
+  await run('# fruit\napple banana cherry\n# animals\ndog cat horse\n#\ncar truck');
+  const clickDims = k => page.evaluate(k => document.querySelectorAll('#eigen-explorer g.eigen-col')[k - 1]
+    .dispatchEvent(new MouseEvent('click', { bubbles: true })), k);
+  for (const k of [2, 1, 3]) {
+    if (k !== 2) { await clickDims(k); await sleep(1500); }
+    const ls = await lassos();
+    test(`Explorer: "# label" lassos in ${k}D`,
+      ls.map(l => `${l.label}:${l.members}`).join(',') === 'fruit:3,animals:3' && ls.every(l => l.ok), JSON.stringify(ls));
+  }
+  await clickDims(2); await sleep(1500);
+  r = await run('doctor nurse\n# empty');
+  test('Explorer: a "# label" with no words under it is reported', r.status.includes('"# empty" has no word lines under it'), r.status);
 }
 
 async function testProseBeforeVectors() {

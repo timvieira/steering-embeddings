@@ -185,6 +185,8 @@
     resize: none; outline: none;
     background: #f5f3ee; color: #3a3f4b;
     caret-color: #5778a4;
+    /* Grows with the text (rows) up to about 12 lines, then scrolls. */
+    max-height: calc(12 * 1.6em + 32px);
     overflow-y: auto;
     scrollbar-width: thin;
     scrollbar-color: rgba(0,0,0,0.12) transparent;
@@ -465,6 +467,7 @@
   <li><code>&gt; label: a - b, c - d</code> &mdash; direction arrow: the top eigenvector of the pairs' scatter matrix $\mathbf{C}$.</li>
   <li><code>&gt; label: w1 w2 w3</code> &mdash; direction arrow: the top principal component of the words, pointing from the first to the last.</li>
   <li><code>= connect</code> &mdash; also join the $i$<sup>th</sup> word of each line to the $i$<sup>th</sup> word of the next.</li>
+  <li><code># label</code> &mdash; draw a labeled outline around the words of the lines below it, up to the next <code>#</code> line (a bare <code>#</code> ends the group). The outline is convex, so it also takes in any word that falls inside it.</li>
 </ul>
 <p style="font-size: 14px;">With steering pairs, the plot shows where each word starts and where steering moves it, or, if there is an analogy line, the analogy solved after steering. Steering with $p$ pairs projects out $k = \min(p, 10)$ dimensions. With 10 pairs or fewer, that is every direction the pairs span, so the two words of each pair end up as the same vector.</p>
 
@@ -720,8 +723,10 @@ function parseDSL(text) {
   const steerPairs = [];
   const analogies = [];
   const directions = [];
+  const lassos = [];     // { label, words, lineNo }: a "# label" line and the words below it
   const errors = [];
   let connectGroups = false;
+  let lasso = null;      // the open "# label" block, if any
 
   const isWord = s => s.length > 0 && !/[\s,]/.test(s);
   // "a - b, c - d" -> [[a, b], [c, d]]
@@ -739,6 +744,15 @@ function parseDSL(text) {
     const lineNo = idx + 1;
     const line = rawLine.trim().toLowerCase();
     if (!line) return;
+
+    // # label — a lasso around the words of the word and pair lines below it, up to the
+    // next "#" line. A bare "#" ends the block. The label keeps its capitals.
+    if (line.startsWith('#')) {
+      const label = rawLine.trim().slice(1).trim();
+      lasso = label ? { label, words: [], lineNo } : null;
+      if (lasso) lassos.push(lasso);
+      return;
+    }
 
     // = connect
     if (line.startsWith('=')) {
@@ -789,12 +803,18 @@ function parseDSL(text) {
       const pair = pairsOf(line, lineNo);
       steerPairs.push(...pair);
       displayGroups.push(...pair);
+      if (lasso) lasso.words.push(...pair.flat());
       return;
     }
-    displayGroups.push(line.split(/\s+/).filter(Boolean));
+    const words = line.split(/\s+/).filter(Boolean);
+    displayGroups.push(words);
+    if (lasso) lasso.words.push(...words);
   });
+  for (const l of lassos) {
+    if (l.words.length === 0) errors.push(`line ${l.lineNo}: "# ${l.label}" has no word lines under it to circle`);
+  }
 
-  return { displayGroups, steerPairs, analogies, directions, connectGroups, errors };
+  return { displayGroups, steerPairs, analogies, directions, lassos, connectGroups, errors };
 }
 
 
@@ -973,6 +993,12 @@ function buildFromDSL(dslText, plotEl, eigenEl, options = {}) {
   // Valid groups for arrows
   const validGroups = displayGroups.map(g => g.filter(w => embToUse.has(w))).filter(g => g.length > 0);
 
+  // Lassos ("# label" blocks), each as the indices of its plotted words. A word missing from
+  // the vocabulary is named by noteMissing above; a lasso with none of its words left isn't drawn.
+  const lassos = parsed.lassos
+    .map(l => ({ label: l.label, members: [...new Set(l.words.map(w => allDisplayWords.indexOf(w)).filter(i => i >= 0))] }))
+    .filter(l => l.members.length > 0);
+
   // ── Steering path: original and steered positions ──
   if (steerPairs.length > 0 && !steerInPlace) {
     const validPairs = steerPairs.filter(([a, b]) => embToUse.has(a) && embToUse.has(b));
@@ -1023,6 +1049,7 @@ function buildFromDSL(dslText, plotEl, eigenEl, options = {}) {
     retire(plotElement);
     const viz = new SteeringViz({
       prev,
+      lassos,
       plotEl: plotElement,
       eigenEl: eigenElement,
       wordData: steerData,
@@ -1159,6 +1186,7 @@ function buildFromDSL(dslText, plotEl, eigenEl, options = {}) {
   retire(plotElement);
   const viz = new EmbeddingViz({
     prev,
+    lassos,
     emb: vizEmb,
     words: extWords,
     groups: validGroups,
@@ -1336,8 +1364,27 @@ function buildHero() {
 // ── DSL strings for each plot ──
 
 // One word per line: points only, no arrows.
-const DSL_FAMILIES = ['cat', 'dog', 'horse', 'cow', 'paris', 'london', 'berlin', 'tokyo',
-  'bread', 'cheese', 'rice', 'soup', 'guitar', 'piano', 'bass', 'drums'].join('\n');  // all in the 10K vocabulary
+// One word per line (no arrows), each family in a lasso. All in the 10K vocabulary.
+const DSL_FAMILIES = `# animals
+cat
+dog
+horse
+cow
+# cities
+paris
+london
+berlin
+tokyo
+# food
+bread
+cheese
+rice
+soup
+# instruments
+guitar
+piano
+bass
+drums`;
 
 const DSL_SUPERLATIVES = `poor poorer poorest
 rich richer richest
@@ -1393,9 +1440,8 @@ narrow wide
 short tall
 thin thick
 shallow deep
-minor major
 miniature giant
-> size direction: small - large, tiny - huge, little - big, narrow - wide, short - tall, thin - thick, shallow - deep, minor - major, miniature - giant`;
+> size direction: small - large, tiny - huge, little - big, narrow - wide, short - tall, thin - thick, shallow - deep, miniature - giant`;
 
 const DSL_ANALOGY_KING = `? man : woman :: king`;
 

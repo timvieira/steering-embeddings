@@ -94,6 +94,85 @@ function startMorph(viz) {
   });
 }
 
+// ── Lassos ─────────────────────────────────────────────────────────────
+// A lasso ("# label" block in a plot's definition) is a rounded outline around a group of
+// words: the convex hull of the words as drawn, grown by LASSO_PAD px. It is recomputed every
+// frame from where the words are drawn, so it follows every view and animation: in 1D the
+// hull of points on a line is a rounded band, in 3D it turns with the cloud. Being convex, it
+// also takes in any word that sits inside the group's outline.
+const LASSO_PAD = 12;
+const LASSO_COLORS = ['#5e8c61', '#8a6d94', '#4a6a8a', '#b05c5c', '#6a9e9e', '#8b7355'];
+
+// Room (px) a plot leaves on each side of its points when it has lassos: the outline's
+// padding plus a line for the label above it.
+const lassoMargin = lassos => lassos.length ? LASSO_PAD + 18 : 0;
+
+// Path of the convex hull of pts grown by R: each hull edge moved out by R, with arcs of
+// radius R around the corners (one point: a circle; two: a capsule).
+function lassoPath(pts, R) {
+  const uniq = [];
+  for (const p of pts) if (!uniq.some(q => Math.abs(q[0] - p[0]) < 0.5 && Math.abs(q[1] - p[1]) < 0.5)) uniq.push(p);
+  let h = uniq.length >= 3 ? (d3.polygonHull(uniq) || uniq) : uniq;
+  if (h.length === 1) {
+    const [x, y] = h[0];
+    return `M${x - R},${y}a${R},${R} 0 1,0 ${2 * R},0a${R},${R} 0 1,0 ${-2 * R},0Z`;
+  }
+  // Orientation on screen (y down): area > 0 is clockwise, outward normal (dy, -dx).
+  let area = 0;
+  for (let i = 0; i < h.length; i++) { const a = h[i], b = h[(i + 1) % h.length]; area += a[0] * b[1] - b[0] * a[1]; }
+  const s = area >= 0 ? 1 : -1, sweep = area >= 0 ? 1 : 0;
+  let d = '', first = null;
+  for (let i = 0; i < h.length; i++) {
+    const a = h[i], b = h[(i + 1) % h.length];
+    const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy);
+    const nx = s * dy / L * R, ny = -s * dx / L * R;
+    const p0 = `${a[0] + nx},${a[1] + ny}`;
+    d += (first === null ? `M${p0}` : `A${R},${R} 0 0,${sweep} ${p0}`) + `L${b[0] + nx},${b[1] + ny}`;
+    if (first === null) first = p0;
+  }
+  return d + `A${R},${R} 0 0,${sweep} ${first}Z`;
+}
+
+// Lassos go in their own layer under everything else in the plot: a faint fill, a thin edge,
+// and the label in the lasso's color. Returns the selection of lasso groups.
+function buildLassos(g, lassos) {
+  const sel = g.append('g').attr('class', 'lassos').style('pointer-events', 'none')
+    .selectAll('g.lasso').data(lassos).enter().append('g').attr('class', 'lasso');
+  const color = (d, k) => LASSO_COLORS[k % LASSO_COLORS.length];
+  sel.append('path')
+    .attr('fill', color).attr('fill-opacity', 0.1)
+    .attr('stroke', color).attr('stroke-opacity', 0.4).attr('stroke-width', 1);
+  sel.append('text')
+    .attr('text-anchor', 'middle').attr('font-size', '12px').attr('font-style', 'italic')
+    .attr('fill', color).text(d => d.label);
+  return sel;
+}
+
+// Draw the lassos around the drawn points (x[i], y[i]). The label sits above the lasso in
+// 2D and 3D and moves to the left end of the band in 1D (blended by w1), kept on the canvas;
+// in 1D, where bands overlap, a label that would cover an earlier one moves down a line.
+// M: an edit in progress (see MORPH_MS); lassos new to the plot fade in.
+function drawLassos(sel, x, y, w1, M) {
+  if (!sel) return;
+  const rows = [];  // 1D label spans placed so far: { row, x0, x1 }
+  sel.each(function(d) {
+    const pts = d.members.map(i => [x[i], y[i]]);
+    const g = d3.select(this);
+    g.select('path').attr('d', lassoPath(pts, LASSO_PAD));
+    const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    const t = g.select('text'), half = (t.node().getComputedTextLength() || 0) / 2;
+    const top = [(x0 + x1) / 2, y0 - LASSO_PAD - 5];
+    const left = [Math.max(half - 8, x0 - LASSO_PAD - 4 - half), (y0 + y1) / 2 + 4];
+    let row = 0;
+    while (rows.some(r => r.row === row && r.x0 < left[0] + half + 4 && left[0] - half - 4 < r.x1)) row++;
+    rows.push({ row, x0: left[0] - half, x1: left[0] + half });
+    left[1] += 14 * row;
+    t.attr('x', top[0] + (left[0] - top[0]) * w1).attr('y', top[1] + (left[1] - top[1]) * w1);
+    g.style('opacity', M && !(M.from.lassos && M.from.lassos.has(d.label)) ? M.e : null);
+  });
+}
+
 // The replaced plot's height, blended toward the new one's while morphing.
 function morphHeight(M, H) {
   return M && M.from.H ? Math.round(M.from.H + (H - M.from.H) * M.e) : H;
@@ -483,6 +562,7 @@ class EmbeddingViz {
     this.queryPoints = config.queryPoints || new Set();
     this.labelNotes = config.labelNotes || new Map();  // index -> text shown after the word, in gray
     this.connectGroups = config.connectGroups || false;
+    this.lassos = config.lassos || [];  // [{ label, members }]: "# label" blocks (see LASSO_PAD)
     this._prev = config.prev || null;  // the plot this one replaces, after an edit (see MORPH_MS)
     this.dims = this._prev?.dims || config.initialDims || 2;
 
@@ -554,7 +634,7 @@ class EmbeddingViz {
       pts.set(this._key(i), { x: D.x[i], y: D.y[i], ox: D.ox[i], oy: D.oy[i] });
       raw.set(this._key(i), this.mdsData.coords[3][i]);
     });
-    return { dims: this.dims, H: S.H, angle: st.angle, tilt: st.tilt, pts, raw };
+    return { dims: this.dims, H: S.H, angle: st.angle, tilt: st.tilt, pts, raw, lassos: new Set(this.lassos.map(l => l.label)) };
   }
 
   _clearMorphStyles() {
@@ -562,6 +642,7 @@ class EmbeddingViz {
     if (!S) return;
     for (const s of [S.circles, S.labels, S.qmarks, S.heads]) s.style('fill-opacity', null);
     for (const s of [S.arrows, S.cross]) s.style('stroke-opacity', null);
+    S.lassos.style('opacity', null);
   }
 
   // The 1D, 2D and 3D layouts as 3-vectors in one unit, the 2D layout's radius (see DimView).
@@ -590,8 +671,9 @@ class EmbeddingViz {
     const H2 = Math.max(Math.round(plotW * 0.3), Math.min(Math.round(plotW * 0.65), Math.round(innerW * ey / ex)));
     // 1D canvas height; _measureLabels raises it to fit the longest vertical label.
     const H1 = Math.min(160, Math.round(plotW * 0.25));
-    const px = Math.min(innerW / (2 * ex), H2 / (2 * ey));
-    const k3 = spinFitZoom(L.P3, innerW / (2 * px), H2 / (2 * px));
+    const m = lassoMargin(this.lassos);
+    const px = Math.min((innerW - 2 * m) / (2 * ex), (H2 - 2 * m) / (2 * ey));
+    const k3 = spinFitZoom(L.P3, (innerW - 2 * m) / (2 * px), (H2 - 2 * m) / (2 * px));
     return { plotW, innerW, H1, H1base: H1, H2, px, k3 };
   }
 
@@ -610,6 +692,7 @@ class EmbeddingViz {
     svg.on('mouseup.cursor', () => svg.style('cursor', 'grab'));
     const g = svg.append('g').attr('class', 'zoom-container')
       .append('g').attr('class', 'main').attr('transform', 'translate(10,0)');
+    const lassoSel = buildLassos(g, this.lassos);
 
     g.selectAll('line.cross-group')
       .data(this.crossGroupLines.filter(([i, j]) => i < n && j < n)).enter().append('line')
@@ -662,7 +745,7 @@ class EmbeddingViz {
       svg, circles: g.selectAll('circle.point'), qmarks: g.selectAll('text.query-marker'),
       labels: g.selectAll('text.word-label'), arrows: g.selectAll('line.arrow'),
       heads: g.selectAll('path.arrow-head'),
-      cross: g.selectAll('line.cross-group'), H: null,
+      cross: g.selectAll('line.cross-group'), lassos: lassoSel, H: null,
     };
     // Where _draw last put each point and its 2D label offset (what snapshot() hands on).
     this._drawn = { x: new Array(n), y: new Array(n), ox: new Array(n), oy: new Array(n) };
@@ -766,6 +849,7 @@ class EmbeddingViz {
       D.x[i] = x; D.y[i] = y; D.ox[i] = ox; D.oy[i] = oy;
     }
     const X = i => D.x[i], Y = i => D.y[i];
+    drawLassos(S.lassos, D.x, D.y, st.w1, M);
 
     S.circles.attr('cx', d => X(d.i)).attr('cy', d => Y(d.i));
     S.qmarks.attr('x', d => X(d.i)).attr('y', d => Y(d.i));
@@ -1099,6 +1183,7 @@ class SteeringViz {
     this.wordData = config.wordData;  // { word, group }[]
     this.arrows = config.arrows || [];
     this.n = config.n;                // number of words
+    this.lassos = config.lassos || [];  // [{ label, members }]: "# label" blocks (see LASSO_PAD)
     this._prev = config.prev || null;  // the plot this one replaces, after an edit (see MORPH_MS)
     this.dims = this._prev?.dims || config.initialDims || 2;
     this.startSteered = config.startSteered || false;
@@ -1141,7 +1226,7 @@ class SteeringViz {
       ghosts.set(word, { x: D.gx[i], y: D.gy[i] });
       raw.set(word, this.mdsData.coords[3][i]);
     });
-    return { dims: this.dims, H: S.H, angle: st.angle, tilt: st.tilt, pts, ghosts, raw };
+    return { dims: this.dims, H: S.H, angle: st.angle, tilt: st.tilt, pts, ghosts, raw, lassos: new Set(this.lassos.map(l => l.label)) };
   }
 
   _clearMorphStyles() {
@@ -1149,6 +1234,7 @@ class SteeringViz {
     if (!S) return;
     for (const s of [S.dots, S.labels, S.ghosts]) s.style('fill-opacity', null);
     for (const s of [S.trails, S.arrows, S.ghostArrows]) s.style('stroke-opacity', null);
+    S.lassos.style('opacity', null);
   }
 
   _assignCoords() {
@@ -1190,9 +1276,10 @@ class SteeringViz {
     const spanX = ((xMax - xMin) || 0.1) * (1 + 2 * pad), spanY = ((yMax - yMin) || 0.1) * (1 + 2 * pad);
     const H2 = Math.max(Math.round(plotW * 0.3), Math.min(Math.round(plotW * 0.65), Math.round(innerW * spanY / spanX)));
     const H1 = Math.min(200, Math.round(plotW * 0.35));
-    const px = Math.min(innerW / spanX, H2 / spanY);
+    const m = lassoMargin(this.lassos);
+    const px = Math.min((innerW - 2 * m) / spanX, (H2 - 2 * m) / spanY);
     const xmid = (xMin + xMax) / 2, ymid = (yMin + yMax) / 2;
-    const k3 = spinFitZoom(L.P3, innerW / (2 * px) - Math.abs(xmid), H2 / (2 * px) - Math.abs(ymid));
+    const k3 = spinFitZoom(L.P3, (innerW - 2 * m) / (2 * px) - Math.abs(xmid), (H2 - 2 * m) / (2 * px) - Math.abs(ymid));
     return { plotW, innerW, H1, H2, px, xmid, ymid, k3 };
   }
 
@@ -1216,6 +1303,7 @@ class SteeringViz {
     const g = svg.append('g').attr('class', 'zoom-container')
       .append('g').attr('class', 'main').attr('transform', 'translate(10,0)');
 
+    const lassoSel = buildLassos(g, this.lassos);
     const on = this.steered;
     g.selectAll('line.trail').data(wordData).enter().append('line')
       .attr('class', 'trail')
@@ -1242,7 +1330,8 @@ class SteeringViz {
     this._sel = {
       svg, dots: g.selectAll('circle.word'), labels: g.selectAll('text.word-label'),
       ghosts: g.selectAll('circle.ghost'), trails: g.selectAll('line.trail'),
-      ghostArrows: g.selectAll('line.ghost-arrow'), arrows: g.selectAll('line.active-arrow'), H: null,
+      ghostArrows: g.selectAll('line.ghost-arrow'), arrows: g.selectAll('line.active-arrow'),
+      lassos: lassoSel, H: null,
     };
     // Where _draw last put each word and its ghost (what snapshot() hands on).
     const n = wordData.length;
@@ -1308,6 +1397,7 @@ class SteeringViz {
       [D.x[i], D.y[i]] = blend(f, a);
       [D.gx[i], D.gy[i]] = blend(g, o);
     }
+    drawLassos(S.lassos, D.x, D.y, st.w1, M);
     S.dots.attr('cx', (d, i) => D.x[i]).attr('cy', (d, i) => D.y[i]);
     S.labels.attr('x', (d, i) => D.x[i]).attr('y', (d, i) => D.y[i] - 8);
     S.ghosts.attr('cx', (d, i) => D.gx[i]).attr('cy', (d, i) => D.gy[i]);
