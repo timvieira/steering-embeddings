@@ -13,11 +13,11 @@ Uses GloVe embeddings, runs entirely in the browser.
 - `article/data/glove-{small,medium,large}.bin` — binary GloVe vectors (10K/50K/400K words). The article offers only 10K and 50K; the 400K file is local-only.
 - `article/export_vectors.py` — script to produce the binary files from raw GloVe
 - `article/test.mjs` — Puppeteer smoke tests
-- `TODO.md` — task tracking
+- Open items are tracked in the conversation, not in a file (TODO.md was dropped, 2026-11-28)
 
 ## Running tests
 
-Always run tests before presenting work:
+Run them after every change (see Workflow rules for when):
 
 ```bash
 # Start server (leave running) — serves article/ and proxies /blog/ to the blog repo
@@ -37,6 +37,8 @@ The test suite loads the full 50K vocabulary (and, for the prose-number checks, 
   - **PCA**: for ordered sequences (numbers) — top principal component of the word vectors
   - SVD eigenvectors have arbitrary sign; always orient by dotting with a known reference direction
 - `buildFromDSL()` in index.html draws every plot from a short text definition (the DSL, also shown in each plot's edit box and used by the explorer). `> label: a - b, c - d` gives a pair-difference arrow, `> label: w1 w2 w3` a PCA arrow.
+- `# label` starts a lasso: a rounded outline (convex hull of the drawn points, padded) around the words of the word and pair lines below it, up to the next `#` line; a bare `#` ends it, and a label with no words under it is an error. Lassos are recomputed every frame from the drawn positions, so they follow 1D/2D/3D, dimension switches, steering and edits; plots with lassos leave room at the edges for them (`lassoMargin`).
+- An edit (edit box or explorer, `options.animate`) hands the old plot's `snapshot()` to the new one as `config.prev`: the new plot keeps the dimension and 3D turn, flips MDS axes whose sign disagrees with the old plot (`alignAxes`), and slides each word from its old place over `MORPH_MS`; new words fade in. Reduced motion skips it. The edit box keeps its text when closed and reopened.
 - `parseDSL()` reports every line it can't read: the article's own plots throw, and the explorer and edit boxes show the error and keep the previous plot. A pair is `word - word` with spaces around the hyphen, so hyphenated words stay one word.
 - Steering pairs (`~` lines) with an analogy line solve the analogy in the steered space; without one, the plot shows original and steered positions. Plots that steer share `STEER_LINE`, built from `GENDER_PAIRS`.
 - Anchor points for direction arrows are synthetic 100-D vectors included in the MDS distance matrix
@@ -55,12 +57,13 @@ GitHub Actions deploys `article/` to GitHub Pages on every push to `main`. No ma
 - `glove-small.bin` and `glove-medium.bin` are committed; `glove-large.bin` is gitignored (157M), so the article has no 400K option.
 - `lsi.html` and `js/lsi.js` are removed from the deploy by a step in `.github/workflows/deploy.yml`; they still work under `blog dev`.
 - If `export_vectors.py` regenerates the bin files, commit the updated small/medium files and update `bytes` in `SIZES` (`index.html`); a test checks them.
+- New JS can take up to 10 minutes to reach a browser after a deploy, even through a hard refresh (the page loads `viz.js` with a dynamic `import()`; no cache buster on the live site, by timv's choice). Until then the new `index.html` can run with the old `viz.js`.
+- The site banner (Graduate Descent, About, Archive) is copied from the blog's template.html and positioned to match a blog post exactly at every width (inline CSS on `body > header[role="banner"]`); check it against a live post if the blog's layout changes.
 - CSS is loaded from `/blog/css/blog.css` (root-relative), which resolves on GitHub Pages since the blog is on the same domain. The `blog dev` server proxies `/blog/` to the blog repo locally.
 
 ## Workflow rules
 
-- **Always run tests** (`node article/test.mjs`) before committing. If tests fail, fix before committing.
-- **Update TODO.md** after completing each task — mark `[x]` with a brief explanation of what was done.
+- **Push first, test in the background** (timv, 2026-11-29: "I want to follow along so please push and test in the bg"). Once a change is checked by eye (a screenshot or a quick headless check), commit only your files (`git commit -- <paths>`), push, then run `node article/test.mjs` in the background. If it fails, report the failing lines and fix forward in a new commit.
 - **Re-read files before editing** if another agent may have modified them. Check `git status` and `git log` frequently.
 - **Cache-busting**: on localhost only, JS module imports in index.html add a `Date.now()` query string so the dev server (no Cache-Control header) never serves stale code. The live site has no buster and relies on GitHub Pages' 10-minute cache (timv, 2026-11-27).
 - **Styling**: Uses EB Garamond font matching the blog (timvieira.github.io/blog). Blog base CSS loaded from `/blog/css/blog.css`; article-specific overrides are inline.
@@ -70,4 +73,4 @@ GitHub Actions deploys `article/` to GitHub Pages on every push to `main`. No ma
 - **Citations**: Inline parenthetical links (e.g., "(Pennington et al., 2014)") with a References section at the end.
 - **Layout classes**: `l-body-outset` (negative margins for wider plots) and `l-page` (full viewport for hero) are custom CSS, not from any template.
 - **D3 zoom vs orbit**: In 3D projected mode, D3 zoom is NOT attached (would conflict with orbit drag). When reusing an SVG from 2D, stale zoom listeners must be removed: `svg.on('.zoom', null)`.
-- **The user values**: understated writing (no dorky capitalization, no cliché quotes), smoke-tested code, and thorough TODO tracking. Don't present work as done without verifying it works.
+- **The user values**: understated writing (no dorky capitalization, no cliché quotes), and smoke-tested code. Don't present work as done without verifying it works.
