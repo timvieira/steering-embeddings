@@ -56,8 +56,18 @@
   /* === Standalone article overrides === */
   /* No sidebar, so cap body width for readability */
   body { max-width: 800px; }
-  /* No blog header/sidebar, so remove the sidebar margin */
+  /* No sidebar, so remove the sidebar margin */
   #content { margin-right: 0; }
+  /* The site banner sits exactly where it does on the blog's posts: as wide as the blog's
+     page (750px, or 1050px from 1060px up) and centered, though this page is 800px wide.
+     Equal negative margins widen it past the 800px page where the blog's page is wider. */
+  body > header[role="banner"] {
+    margin-left: calc((100% - min(750px, 100%)) / 2);
+    margin-right: calc((100% - min(750px, 100%)) / 2);
+  }
+  @media only screen and (min-width: 1060px) {
+    body > header[role="banner"] { margin-left: calc((100% - 1050px) / 2); margin-right: calc((100% - 1050px) / 2); }
+  }
 
   /* blog.css sets text-align:justify on body — override for headings and references */
   h1, h2, h3, h4, h5, h6 { text-align: left; }
