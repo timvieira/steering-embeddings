@@ -48,6 +48,57 @@ const SWITCH_MS = 900;     // duration of a dimension switch (up to 1.5x for a b
 // cubic in-out peaks at 3x, which makes long moves skip visibly from frame to frame).
 const smooth = u => u * u * (3 - 2 * u);
 
+// ── Animating an edit ──────────────────────────────────────────────────
+// A plot rebuilt from an edit (the edit box under a plot, the explorer) gets the replaced
+// plot's snapshot() as config.prev: the words' drawn positions, its view, and its MDS axes.
+// It opens in the same dimension (and 3D turn), and each word slides from where it was drawn
+// to its new place over MORPH_MS; words new to the plot fade in, removed ones go at once.
+const MORPH_MS = 600;
+
+// Each MDS axis is an eigenvector, whose sign is arbitrary. Flip the axes whose sign
+// disagrees with the replaced plot's (summed over the words both plots show), so an edit
+// doesn't mirror the plot. keys[i] names row i of mdsData's coordinates (rows past keys,
+// e.g. SteeringViz's original positions, are flipped along). The decision is made on the 3D
+// layout and applied to all three, which keeps them nested (see DimView).
+function alignAxes(mdsData, keys, prev) {
+  if (!prev || !prev.raw) return;
+  const C3 = mdsData.coords[3];
+  for (let k = 0; k < 3; k++) {
+    let s = 0;
+    keys.forEach((key, i) => {
+      const o = prev.raw.get(key);
+      if (o && C3[i]) s += (o[k] ?? 0) * (C3[i][k] ?? 0);
+    });
+    if (s < 0) for (const dim of [1, 2, 3]) if (k < dim) for (const c of mdsData.coords[dim]) c[k] = -c[k];
+  }
+}
+
+// Run viz's move from viz._prev to its own layout: viz._morph.e goes 0 -> 1 (eased) while
+// viz._draw blends positions by it. Called from render(), so a second render restarts it.
+function startMorph(viz) {
+  if (viz._morphTimer) viz._morphTimer.stop();
+  viz._morph = null;
+  if (!viz._prev) return;
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { viz._prev = null; return; }
+  const M = viz._morph = { from: viz._prev, e: 0 };
+  viz._view.redraw();
+  viz._morphTimer = d3.timer((elapsed) => {
+    const u = Math.min(1, elapsed / MORPH_MS);
+    M.e = smooth(u);
+    if (u >= 1) {
+      viz._morphTimer.stop();
+      viz._morph = null; viz._prev = null;
+      viz._clearMorphStyles();
+    }
+    if (!viz._view.running) viz._view.redraw();  // a spinning plot redraws on its own
+  });
+}
+
+// The replaced plot's height, blended toward the new one's while morphing.
+function morphHeight(M, H) {
+  return M && M.from.H ? Math.round(M.from.H + (H - M.from.H) * M.e) : H;
+}
+
 function viewProject(L, st) {
   const { w1, w2, w3, k } = st;
   return project3Dto2D(L.P3.map((p3, i) => {
@@ -432,10 +483,12 @@ class EmbeddingViz {
     this.queryPoints = config.queryPoints || new Set();
     this.labelNotes = config.labelNotes || new Map();  // index -> text shown after the word, in gray
     this.connectGroups = config.connectGroups || false;
-    this.dims = config.initialDims || 2;
+    this._prev = config.prev || null;  // the plot this one replaces, after an edit (see MORPH_MS)
+    this.dims = this._prev?.dims || config.initialDims || 2;
 
     // Compute MDS at all dimensions
     this.mdsData = computeAllMDS(this.emb, this.words, config.fitCount ?? this.words.length);
+    alignAxes(this.mdsData, this.words.map((w, i) => this._key(i)), this._prev);
 
     // Build cross-group connections if requested
     if (this.connectGroups && this.groups.length > 1) {
@@ -485,6 +538,30 @@ class EmbeddingViz {
 
   _el() {
     return typeof this.plotEl === 'string' ? document.getElementById(this.plotEl) : this.plotEl;
+  }
+
+  // Point i's name across an edit: its word, with arrow ends (hidden points) kept apart from
+  // a word of the same name.
+  _key(i) { return (this.hiddenPoints.has(i) ? '\u0000' : '') + this.words[i]; }
+
+  // What a plot rebuilt from an edit starts from (see MORPH_MS): each point's drawn position
+  // and label offset, the view, and the MDS layout.
+  snapshot() {
+    const D = this._drawn, S = this._sel, st = this._view.state;
+    if (!D || !S || !st) return null;
+    const pts = new Map(), raw = new Map();
+    this.words.forEach((w, i) => {
+      pts.set(this._key(i), { x: D.x[i], y: D.y[i], ox: D.ox[i], oy: D.oy[i] });
+      raw.set(this._key(i), this.mdsData.coords[3][i]);
+    });
+    return { dims: this.dims, H: S.H, angle: st.angle, tilt: st.tilt, pts, raw };
+  }
+
+  _clearMorphStyles() {
+    const S = this._sel;
+    if (!S) return;
+    for (const s of [S.circles, S.labels, S.qmarks, S.heads]) s.style('fill-opacity', null);
+    for (const s of [S.arrows, S.cross]) s.style('stroke-opacity', null);
   }
 
   // The 1D, 2D and 3D layouts as 3-vectors in one unit, the 2D layout's radius (see DimView).
@@ -587,6 +664,8 @@ class EmbeddingViz {
       heads: g.selectAll('path.arrow-head'),
       cross: g.selectAll('line.cross-group'), H: null,
     };
+    // Where _draw last put each point and its 2D label offset (what snapshot() hands on).
+    this._drawn = { x: new Array(n), y: new Array(n), ox: new Array(n), oy: new Array(n) };
     this._labelSide = new Array(n);
     pointData.slice().sort((a, b) => this._L.P1[a.i][0] - this._L.P1[b.i][0])
       .forEach((d, k) => { this._labelSide[d.i] = k % 2 === 0 ? -1 : 1; });
@@ -670,22 +749,33 @@ class EmbeddingViz {
   _draw(st) {
     const S = this._sel;
     if (!S) return;
-    const G = this._geom;
+    const G = this._geom, M = this._morph, D = this._drawn, off = this._labelOff;
     // Only touch the height when it changes: setting it relayouts the page below.
-    if (S.H !== st.H) { S.svg.attr('height', st.H); S.H = st.H; }
+    const H = morphHeight(M, st.H);
+    if (S.H !== H) { S.svg.attr('height', H); S.H = H; }
     const p = viewProject(this._L, st);
-    const X = i => G.innerW / 2 + p[i][0] * G.px;
-    const Y = i => st.H / 2 - p[i][1] * G.px;
+    // Each point and its 2D label offset; after an edit, blended from where the replaced plot
+    // drew them (see MORPH_MS).
+    for (let i = 0; i < this.words.length; i++) {
+      let x = G.innerW / 2 + p[i][0] * G.px, y = st.H / 2 - p[i][1] * G.px, [ox, oy] = off[i];
+      const f = M && M.from.pts.get(this._key(i));
+      if (f) {
+        x = f.x + (x - f.x) * M.e; y = f.y + (y - f.y) * M.e;
+        ox = f.ox + (ox - f.ox) * M.e; oy = f.oy + (oy - f.oy) * M.e;
+      }
+      D.x[i] = x; D.y[i] = y; D.ox[i] = ox; D.oy[i] = oy;
+    }
+    const X = i => D.x[i], Y = i => D.y[i];
 
     S.circles.attr('cx', d => X(d.i)).attr('cy', d => Y(d.i));
     S.qmarks.attr('x', d => X(d.i)).attr('y', d => Y(d.i));
     // Labels: upright in 2D at their placed spot (see _placeLabels) and 8px above the point
     // in 3D; in 1D turned vertical, starting 6px above or below the line. Blends in between
     // move and turn them smoothly.
-    const up = 1 - st.w1, side = this._labelSide, len = this._labelLen, off = this._labelOff;
+    const up = 1 - st.w1, side = this._labelSide, len = this._labelLen;
     S.labels.attr('transform', d =>
       `translate(${X(d.i)},${Y(d.i)}) rotate(${(1 - up) * 90 * side[d.i]}) ` +
-      `translate(${(1 - up) * (6 + len[d.i] / 2) + st.w2 * off[d.i][0]},${-8 * (up - st.w2) + st.w2 * off[d.i][1]})`);
+      `translate(${(1 - up) * (6 + len[d.i] / 2) + st.w2 * D.ox[d.i]},${-8 * (up - st.w2) + st.w2 * D.oy[d.i]})`);
     S.arrows
       .attr('x1', d => X(d.from)).attr('y1', d => Y(d.from))
       .attr('x2', d => X(d.to)).attr('y2', d => Y(d.to));
@@ -694,6 +784,15 @@ class EmbeddingViz {
     S.cross
       .attr('x1', d => X(d[0])).attr('y1', d => Y(d[0]))
       .attr('x2', d => X(d[1])).attr('y2', d => Y(d[1]));
+    if (M) {
+      // Points new to the plot, and lines that touch one, fade in.
+      const fresh = i => !M.from.pts.has(this._key(i));
+      const a = d => fresh(d.i) ? M.e : null, la = (i, j) => fresh(i) || fresh(j) ? M.e : null;
+      for (const s of [S.circles, S.labels, S.qmarks]) s.style('fill-opacity', a);
+      S.heads.style('fill-opacity', d => la(d.from, d.to));
+      S.arrows.style('stroke-opacity', d => la(d.from, d.to));
+      S.cross.style('stroke-opacity', d => la(d[0], d[1]));
+    }
   }
 
   // Switch dimension; every pair of 1D, 2D, 3D animates (see DimView).
@@ -717,10 +816,12 @@ class EmbeddingViz {
   // Stop the animation loop and observers (the plot is being rebuilt or removed).
   destroy() {
     this._view.destroy();
+    if (this._morphTimer) this._morphTimer.stop();
     this._sel = null;
   }
 
-  // Build and draw the plot in its current dimension (no animation).
+  // Build and draw the plot in its current dimension; after an edit, move from the replaced
+  // plot (see MORPH_MS).
   render() {
     this._view.stop();
     const el = this._el();
@@ -729,6 +830,9 @@ class EmbeddingViz {
     const svg = this._build();
     this._view.attach(svg.node());
     this._view.set(this.dims, this._geom);
+    const prev = this._prev;
+    if (prev && prev.dims === 3 && this.dims === 3) Object.assign(this._view.state, { angle: prev.angle, tilt: prev.tilt });
+    startMorph(this);
     if (this.dims !== 3) attachPanZoom(svg);
     if (this.eigenSelector) this.eigenSelector.update(this.dims, this.mdsData.variance[this.dims]);
     // Vertical 1D labels are placed by width; re-measure once web fonts have loaded.
@@ -995,13 +1099,15 @@ class SteeringViz {
     this.wordData = config.wordData;  // { word, group }[]
     this.arrows = config.arrows || [];
     this.n = config.n;                // number of words
-    this.dims = config.initialDims || 2;
+    this._prev = config.prev || null;  // the plot this one replaces, after an edit (see MORPH_MS)
+    this.dims = this._prev?.dims || config.initialDims || 2;
     this.startSteered = config.startSteered || false;
     this.steered = this.startSteered;
 
     // Compute MDS at all dimensions from the joint distance matrix
     const nn = 2 * this.n;
     this.mdsData = computeAllMDSFromMatrix(config.distMatrix, nn);
+    alignAxes(this.mdsData, this.wordData.map(d => d.word), this._prev);
 
     // Assign coords to wordData at each dimension level
     this._assignCoords();
@@ -1022,6 +1128,27 @@ class SteeringViz {
     }
 
     this.render();
+  }
+
+  // What a plot rebuilt from an edit starts from (see MORPH_MS): each word's drawn position
+  // and its original (ghost) position, the view, and the MDS layout.
+  snapshot() {
+    const D = this._drawn, S = this._sel, st = this._view.state;
+    if (!D || !S || !st) return null;
+    const pts = new Map(), ghosts = new Map(), raw = new Map();
+    this.wordData.forEach(({ word }, i) => {
+      pts.set(word, { x: D.x[i], y: D.y[i], ox: 0, oy: -8 });  // labels sit 8px above
+      ghosts.set(word, { x: D.gx[i], y: D.gy[i] });
+      raw.set(word, this.mdsData.coords[3][i]);
+    });
+    return { dims: this.dims, H: S.H, angle: st.angle, tilt: st.tilt, pts, ghosts, raw };
+  }
+
+  _clearMorphStyles() {
+    const S = this._sel;
+    if (!S) return;
+    for (const s of [S.dots, S.labels, S.ghosts]) s.style('fill-opacity', null);
+    for (const s of [S.trails, S.arrows, S.ghostArrows]) s.style('stroke-opacity', null);
   }
 
   _assignCoords() {
@@ -1117,6 +1244,9 @@ class SteeringViz {
       ghosts: g.selectAll('circle.ghost'), trails: g.selectAll('line.trail'),
       ghostArrows: g.selectAll('line.ghost-arrow'), arrows: g.selectAll('line.active-arrow'), H: null,
     };
+    // Where _draw last put each word and its ghost (what snapshot() hands on).
+    const n = wordData.length;
+    this._drawn = { x: new Array(n), y: new Array(n), gx: new Array(n), gy: new Array(n) };
 
     // Steer/Reset controls (hidden when startSteered: the plot is already in its final state)
     const controls = d3.select(el).append('div').attr('class', 'steer-controls')
@@ -1160,27 +1290,45 @@ class SteeringViz {
   _draw(st) {
     const S = this._sel;
     if (!S) return;
-    const G = this._geom, n = this.n, t = this._steerT;
+    const G = this._geom, n = this.n, t = this._steerT, M = this._morph, D = this._drawn;
     // Only touch the height when it changes: setting it relayouts the page below.
-    if (S.H !== st.H) { S.svg.attr('height', st.H); S.H = st.H; }
+    const H = morphHeight(M, st.H);
+    if (S.H !== H) { S.svg.attr('height', H); S.H = H; }
     const p = viewProject(this._L, st);
-    const orig = i => p[n + i];
-    const act = i => [p[n + i][0] + t * (p[i][0] - p[n + i][0]), p[n + i][1] + t * (p[i][1] - p[n + i][1])];
     // The 2D layout's center sits at the canvas center; in 1D the line is centered vertically.
     const X = q => G.innerW / 2 + (q[0] - G.xmid) * G.px;
     const Y = q => st.H / 2 - (q[1] - G.ymid * (1 - st.w1)) * G.px;
-    S.dots.attr('cx', (d, i) => X(act(i))).attr('cy', (d, i) => Y(act(i)));
-    S.labels.attr('x', (d, i) => X(act(i))).attr('y', (d, i) => Y(act(i)) - 8);
-    S.ghosts.attr('cx', (d, i) => X(orig(i))).attr('cy', (d, i) => Y(orig(i)));
+    // Each word (between its original and steered place, by t) and its ghost (original);
+    // after an edit, blended from where the replaced plot drew them (see MORPH_MS). A ghost
+    // new to the plot starts from its word's old place.
+    const blend = (f, q) => f ? [f.x + (X(q) - f.x) * M.e, f.y + (Y(q) - f.y) * M.e] : [X(q), Y(q)];
+    for (let i = 0; i < n; i++) {
+      const o = p[n + i], a = [o[0] + t * (p[i][0] - o[0]), o[1] + t * (p[i][1] - o[1])];
+      const w = this.wordData[i].word, f = M && M.from.pts.get(w), g = M && (M.from.ghosts?.get(w) || f);
+      [D.x[i], D.y[i]] = blend(f, a);
+      [D.gx[i], D.gy[i]] = blend(g, o);
+    }
+    S.dots.attr('cx', (d, i) => D.x[i]).attr('cy', (d, i) => D.y[i]);
+    S.labels.attr('x', (d, i) => D.x[i]).attr('y', (d, i) => D.y[i] - 8);
+    S.ghosts.attr('cx', (d, i) => D.gx[i]).attr('cy', (d, i) => D.gy[i]);
     S.trails
-      .attr('x1', (d, i) => X(orig(i))).attr('y1', (d, i) => Y(orig(i)))
-      .attr('x2', (d, i) => X(act(i))).attr('y2', (d, i) => Y(act(i)));
+      .attr('x1', (d, i) => D.gx[i]).attr('y1', (d, i) => D.gy[i])
+      .attr('x2', (d, i) => D.x[i]).attr('y2', (d, i) => D.y[i]);
     S.ghostArrows
-      .attr('x1', d => X(orig(d.from))).attr('y1', d => Y(orig(d.from)))
-      .attr('x2', d => X(orig(d.to))).attr('y2', d => Y(orig(d.to)));
+      .attr('x1', d => D.gx[d.from]).attr('y1', d => D.gy[d.from])
+      .attr('x2', d => D.gx[d.to]).attr('y2', d => D.gy[d.to]);
     S.arrows
-      .attr('x1', d => X(act(d.from))).attr('y1', d => Y(act(d.from)))
-      .attr('x2', d => X(act(d.to))).attr('y2', d => Y(act(d.to)));
+      .attr('x1', d => D.x[d.from]).attr('y1', d => D.y[d.from])
+      .attr('x2', d => D.x[d.to]).attr('y2', d => D.y[d.to]);
+    if (M) {
+      // Words new to the plot, and lines that touch one, fade in.
+      const fresh = i => !M.from.pts.has(this.wordData[i].word);
+      const a = (d, i) => fresh(i) ? M.e : null, la = d => fresh(d.from) || fresh(d.to) ? M.e : null;
+      for (const s of [S.dots, S.labels, S.ghosts]) s.style('fill-opacity', a);
+      S.trails.style('stroke-opacity', a);
+      S.arrows.style('stroke-opacity', la);
+      S.ghostArrows.style('stroke-opacity', la);
+    }
   }
 
   // Switch dimension; every pair of 1D, 2D, 3D animates (see DimView).
@@ -1204,10 +1352,12 @@ class SteeringViz {
   destroy() {
     this._view.destroy();
     if (this._steerTimer) this._steerTimer.stop();
+    if (this._morphTimer) this._morphTimer.stop();
     this._sel = null;
   }
 
-  // Build and draw the plot in its current dimension (no animation).
+  // Build and draw the plot in its current dimension; after an edit, move from the replaced
+  // plot (see MORPH_MS).
   render() {
     this._view.stop();
     this._L = this._layouts();
@@ -1215,6 +1365,9 @@ class SteeringViz {
     const svg = this._build();
     this._view.attach(svg.node());
     this._view.set(this.dims, this._geom);
+    const prev = this._prev;
+    if (prev && prev.dims === 3 && this.dims === 3) Object.assign(this._view.state, { angle: prev.angle, tilt: prev.tilt });
+    startMorph(this);
     if (this.dims !== 3) attachPanZoom(svg);
     if (this.eigenSelector) this.eigenSelector.update(this.dims, this.mdsData.variance[this.dims]);
   }

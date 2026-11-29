@@ -163,6 +163,14 @@
   .figure-row:hover .dsl-edit-btn { opacity: 0.8; }
   .dsl-edit-btn:hover { opacity: 1 !important; border-color: #ddd; }
   .dsl-edit-btn.active { opacity: 1; color: #5778a4; border-color: #5778a4; }
+  /* The editor below a plot slides open and shut: a one-row grid animates from 0fr to 1fr. */
+  .dsl-editor-wrap {
+    display: grid; grid-template-rows: 0fr; opacity: 0;
+    transition: grid-template-rows 0.25s ease, opacity 0.25s ease;
+  }
+  .dsl-editor-wrap.open { grid-template-rows: 1fr; opacity: 1; }
+  .dsl-editor-wrap > div { overflow: hidden; min-height: 0; }
+  @media (prefers-reduced-motion: reduce) { .dsl-editor-wrap { transition: none; } }
   .dsl-editor {
     margin: 6px 0 2px 48px; border-radius: 6px; overflow: hidden;
     background: #f5f3ee;
@@ -869,6 +877,7 @@ function computeDirectionVec(pairs, words, mode, embToUse) {
  * Build a visualization from a DSL string.
  * options.emb — embedding to use (default: global emb)
  * options.editable — whether to add edit button (default: true)
+ * options.animate — a rebuild after an edit: move from the plot it replaces (MORPH_MS in viz.js)
  * options.onError — called with the parse errors when a line can't be read; the plot is
  *   then left as it was. Without it, a parse error throws (the article's own plots).
  *
@@ -1010,8 +1019,10 @@ function buildFromDSL(dslText, plotEl, eigenEl, options = {}) {
     if (plotElement) plotElement.innerHTML = '';
     if (eigenElement) eigenElement.innerHTML = '';
 
+    const prev = options.animate ? vizByEl.get(plotElement)?.snapshot?.() : null;  // see MORPH_MS in viz.js
     retire(plotElement);
     const viz = new SteeringViz({
+      prev,
       plotEl: plotElement,
       eigenEl: eigenElement,
       wordData: steerData,
@@ -1144,8 +1155,10 @@ function buildFromDSL(dslText, plotEl, eigenEl, options = {}) {
   const plotElement = typeof plotEl === 'string' ? document.getElementById(plotEl) : plotEl;
   const eigenElement = eigenEl ? (typeof eigenEl === 'string' ? document.getElementById(eigenEl) : eigenEl) : null;
 
+  const prev = options.animate ? vizByEl.get(plotElement)?.snapshot?.() : null;  // see MORPH_MS in viz.js
   retire(plotElement);
   const viz = new EmbeddingViz({
+    prev,
     emb: vizEmb,
     words: extWords,
     groups: validGroups,
@@ -1209,18 +1222,21 @@ function addEditButton(plotElement, dslText, plotEl, eigenEl, options) {
   btn.title = 'Edit plot DSL';
   figureRow.appendChild(btn);
 
-  let editorDiv = null;
+  // The editor is built on the first click and kept: later clicks slide it shut and open
+  // again, so it still shows the text the plot was last drawn from.
+  let wrap = null;
   let debounceTimer = null;
 
   btn.addEventListener('click', () => {
-    if (editorDiv) {
-      editorDiv.remove();
-      editorDiv = null;
-      btn.classList.remove('active');
+    if (wrap) {
+      const opening = !wrap.classList.contains('open');
+      wrap.classList.toggle('open', opening);
+      wrap.inert = !opening;
+      btn.classList.toggle('active', opening);
       return;
     }
     btn.classList.add('active');
-    editorDiv = document.createElement('div');
+    const editorDiv = document.createElement('div');
     editorDiv.className = 'dsl-editor';
     const textarea = document.createElement('textarea');
     textarea.value = dslText.trim();
@@ -1231,7 +1247,14 @@ function addEditButton(plotElement, dslText, plotEl, eigenEl, options) {
     errorEl.className = 'error dsl-error';
     errorEl.style.padding = '0 18px 8px';
     editorDiv.appendChild(errorEl);
-    figureRow.after(editorDiv);
+    wrap = document.createElement('div');
+    wrap.className = 'dsl-editor-wrap';
+    const clip = document.createElement('div');
+    clip.appendChild(editorDiv);
+    wrap.appendChild(clip);
+    figureRow.after(wrap);
+    wrap.getBoundingClientRect();  // lay out the closed state first, so opening animates
+    wrap.classList.add('open');
 
     textarea.addEventListener('input', () => {
       clearTimeout(debounceTimer);
@@ -1241,7 +1264,7 @@ function addEditButton(plotElement, dslText, plotEl, eigenEl, options) {
           if (eigenElement) eigenElement.innerHTML = '';
         }
         buildFromDSL(textarea.value, plotEl, eigenEl, {
-          ...options, editable: false,
+          ...options, editable: false, animate: true,
           onError: errs => { errorEl.textContent = errs.join('; '); },
         });
       }, 500);
@@ -1530,7 +1553,7 @@ function setupExplorer() {
     plotEl.innerHTML = '';
     eigenEl.innerHTML = '';
 
-    buildFromDSL(text, plotEl, eigenEl, { editable: false });
+    buildFromDSL(text, plotEl, eigenEl, { editable: false, animate: true });
   }
 
   // Debounced live update as user types
