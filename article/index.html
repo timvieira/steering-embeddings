@@ -53,21 +53,9 @@
 
 <link rel="stylesheet" href="/blog/css/blog.css">
 <style>
-  /* === Standalone article overrides === */
-  /* No sidebar, so cap body width for readability */
-  body { max-width: 800px; }
-  /* No sidebar, so remove the sidebar margin */
-  #content { margin-right: 0; }
-  /* The site banner sits exactly where it does on the blog's posts: as wide as the blog's
-     page (750px, or 1050px from 1060px up) and centered, though this page is 800px wide.
-     Equal negative margins widen it past the 800px page where the blog's page is wider. */
-  body > header[role="banner"] {
-    margin-left: calc((100% - min(750px, 100%)) / 2);
-    margin-right: calc((100% - min(750px, 100%)) / 2);
-  }
-  @media only screen and (min-width: 1060px) {
-    body > header[role="banner"] { margin-left: calc((100% - 1050px) / 2); margin-right: calc((100% - 1050px) / 2); }
-  }
+  /* === Standalone article overrides ===
+     The page's width, text column, banner, margin notes, and sidenote numbers are blog.css's,
+     so they sit where they do on a blog post; nothing here overrides them. */
 
   /* blog.css sets text-align:justify on body — override for headings and references */
   h1, h2, h3, h4, h5, h6 { text-align: left; }
@@ -209,48 +197,10 @@
   .dsl-editor textarea::selection { background: rgba(87,120,164,0.18); }
   .dsl-editor textarea::placeholder { color: #999; }
 
-  /* Tufte-style sidenote numbering */
-  article { counter-reset: sidenote-counter; }
-  .sidenote-number { counter-increment: sidenote-counter; }
-  .sidenote-number::after { content: counter(sidenote-counter); font-size: 0.6em; vertical-align: super; }
-  .sidenote-number + .margin-note::before { content: counter(sidenote-counter); font-size: 0.6em; vertical-align: super; }
-
-  /* Margin notes — float into the right margin. Their width fits the window's right margin:
-     the body is 800px wide and centered, so the text column ends 382px right of the window's
-     middle, and a note (30px from the text) ends 12px from the window's edge, or is 300px
-     wide. Below 1220px they would be under 186px wide, so they go inline instead. */
-  .margin-note {
-    float: right;
-    clear: right;
-    width: min(300px, calc(50vw - 424px));
-    margin-right: calc(-1 * min(300px, calc(50vw - 424px)) - 30px);
-    padding: 0.3em 0.5em;
-    font-size: 0.75em;
-    line-height: 1.3;
-    color: #999;
-    border-left: 2px solid #ddd;
-  }
-  @media only screen and (max-width: 1219px) {
-    /* Standalone margin notes (no sidenote number): show inline */
-    .margin-note {
-      float: none;
-      width: auto;
-      margin: 0.5em 0;
-    }
-    /* Hero legend: a short block above the hero */
+  /* Where the blog's margin notes go inline (its own breakpoint), the hero legend is a short
+     block above the hero */
+  @media only screen and (max-width: 1060px) {
     .margin-note.hero-legend { display: block; margin: 0 0 0.5em; }
-    /* Numbered sidenotes: hide until clicked */
-    .sidenote-number + .margin-note {
-      display: none;
-      max-width: 100%;
-      padding: 0.4em 0.8em;
-      background: #f8f8f8;
-      border-radius: 4px;
-    }
-    .sidenote-number { cursor: pointer; }
-    .sidenote-number.active + .margin-note {
-      display: block;
-    }
   }
 </style>
 </head>

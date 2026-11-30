@@ -905,6 +905,30 @@ async function testMarginNotesFit() {
   test('Margin notes fit the window at 1100-1920px', bad.length === 0, bad.join('; '));
 }
 
+async function testColumnMatchesBanner() {
+  // The page is laid out by blog.css, like a blog post: the title and text start under the
+  // banner's site name, and from 1060px up the text ends under the banner's last link.
+  const p = await browser.newPage();
+  await p.goto(URL, { waitUntil: 'domcontentloaded', timeout: 60000 });
+  const bad = [];
+  for (const w of [390, 800, 1060, 1100, 1440, 1920]) {
+    await p.setViewport({ width: w, height: 900 });
+    await sleep(300);
+    const r = await p.evaluate(() => {
+      const box = s => document.querySelector(s).getBoundingClientRect();
+      const text = box('.entry-content > h2 + p');
+      return {
+        site: box('header[role="banner"] h1 a').left, title: box('h1.entry-title').left, text: text.left,
+        textEnd: text.right, navEnd: box('header[role="banner"] nav a:last-child').right,
+      };
+    });
+    const off = [r.title - r.site, r.text - r.site, ...(w >= 1060 ? [r.textEnd - r.navEnd] : [])];
+    if (off.some(d => Math.abs(d) > 1)) bad.push(`${w}px: off by ${off.map(d => Math.round(d)).join(', ')}`);
+  }
+  await p.close();
+  test('Text column lines up with the banner at 390-1920px', bad.length === 0, bad.join('; '));
+}
+
 // Run all tests
 console.log(`\nTesting: ${URL}\n`);
 const jsErrors = await setup();
@@ -938,6 +962,7 @@ await testNo400K();
 await testVocabSizes();
 await testProseNumbers();
 await testProseBeforeVectors();
+await testColumnMatchesBanner();
 await testMarginNotesFit();
 await testPhoneLayout();
 await testMissingWordNotes();

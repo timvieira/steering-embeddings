@@ -58,7 +58,7 @@ GitHub Actions deploys `article/` to GitHub Pages on every push to `main`. No ma
 - `lsi.html` and `js/lsi.js` are removed from the deploy by a step in `.github/workflows/deploy.yml`; they still work under `blog dev`.
 - If `export_vectors.py` regenerates the bin files, commit the updated small/medium files and update `bytes` in `SIZES` (`index.html`); a test checks them.
 - New JS can take up to 10 minutes to reach a browser after a deploy, even through a hard refresh (the page loads `viz.js` with a dynamic `import()`; no cache buster on the live site, by timv's choice). Until then the new `index.html` can run with the old `viz.js`.
-- The site banner (Graduate Descent, About, Archive) is copied from the blog's template.html and positioned to match a blog post exactly at every width (inline CSS on `body > header[role="banner"]`); check it against a live post if the blog's layout changes.
+- The site banner (Graduate Descent, About, Archive) is copied from the blog's template.html. The page width, text column, banner position, margin notes and sidenote numbers all come from `blog.css`, as in the other satellite articles (left-aligned under the banner, notes in the 300px right margin; timv, 2026-11-30: centered content "makes the layout look bad"). Don't override them in the inline CSS; a test checks the column against the banner.
 - CSS is loaded from `/blog/css/blog.css` (root-relative), which resolves on GitHub Pages since the blog is on the same domain. The `blog dev` server proxies `/blog/` to the blog repo locally.
 
 ## Workflow rules
