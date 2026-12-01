@@ -426,7 +426,7 @@
 
 <p>More recent work has explored alternatives: <a href="https://aclanthology.org/D18-1521/">Zhao et al. (2018)</a> proposed learning gender-neutral embeddings during training rather than correcting them post hoc, and <a href="https://aclanthology.org/2020.acl-main.647/">Ravfogel et al. (2020)</a> proposed iteratively projecting out every direction a classifier can exploit, removing a concept more thoroughly than a single projection. <a href="https://proceedings.neurips.cc/paper_files/paper/2023/hash/d066d21c619d0a78c5b557fa3291a8f4-Abstract.html">Belrose et al. (2023)</a> did this in closed form, provably preventing any linear classifier from detecting the concept while changing the embeddings as little as possible. These methods address some of the limitations here, but the core idea&mdash;that a concept shared by many word pairs shows up as a subspace we can find and remove&mdash;remains foundational. The same linear structure that makes analogies possible also makes steering possible.</p>
 
-<p>The same idea applies to other embeddings: my <a href="https://timvieira.github.io/experimental/research-graph.html">research graph</a> lays out my papers and blog posts with MDS, and each slider scales one topic's coordinates, so setting it to 0 removes that topic from the layout.</p>
+<p>The same idea applies to other embeddings: my <a href="https://timvieira.github.io/experimental/research-graph.html">research graph</a> lays out my papers and blog posts with MDS, and each topic's slider scales the embeddings along the direction from the average item to the average of that topic's items, so setting it to 0 removes that direction. As with gender here, that weakens the topic in the layout rather than erasing it.</p>
 
 <h2>Explore</h2>
 
