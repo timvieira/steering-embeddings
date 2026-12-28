@@ -17,8 +17,9 @@
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="The article's title next to a cloud of gendered words and occupations, before and after steering.">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="icon" href="/blog/favicon.png">
-<link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400..800;1,400..800&display=swap" rel="stylesheet">
+<link rel="icon" href="/critters/icon.svg" type="image/svg+xml">
+<link rel="icon" href="/critters/icon.png" sizes="32x32" type="image/png">
+<link href="https://fonts.googleapis.com/css2?family=Jost:wght@900&family=Libre+Caslon+Text:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
 <!-- MathJax 3 (SVG output). $...$ inline, $$...$$ display. Math added to the page later
      (the animation's step text) is typeset with window.typesetMath. -->
 <script>
@@ -51,8 +52,13 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
 
-<link rel="stylesheet" href="/blog/css/blog.css">
+<!-- Lowest first: the blog's styles for articles, this page's own, then the look shared with the homepage and the blog, which wins. -->
 <style>
+  @layer blog, post;
+  @import url(/blog/css/blog.css) layer(blog);
+</style>
+<style>
+@layer post {
   /* === Standalone article overrides ===
      The page's width, text column, banner, margin notes, and sidenote numbers are blog.css's,
      so they sit where they do on a blog post; nothing here overrides them. */
@@ -202,7 +208,10 @@
   @media only screen and (max-width: 1060px) {
     .margin-note.hero-legend { display: block; margin: 0 0 0.5em; }
   }
+}
 </style>
+<link rel="stylesheet" href="/critters/frame.css">
+<link rel="stylesheet" href="/critters/article.css">
 </head>
 <body class="vectors-loading">
 
@@ -217,26 +226,26 @@
   </div>
 </div>
 
-<!-- Site banner copied from the blog's template.html (timvieira/blog) -->
-<header role="banner"><hgroup>
-  <h1><a href="/blog/">Graduate Descent</a></h1>
-  <nav role="navigation">
-    <a href="https://timvieira.github.io/">About</a>
-    <a href="/blog/">Archive</a>
-  </nav>
-</hgroup></header>
+<div id="inside">
+<!-- The bar, the heading's critter and the crowd at the end are the blog's (template.html in timvieira/blog); they and article.css load from the homepage, /critters/. -->
+<nav id="doors" aria-label="Sections"><canvas id="guide" data-act="guide" data-size="fit" aria-hidden="true"></canvas><div class="wrap"><a id="home" href="https://timvieira.github.io/" aria-label="Tim Vieira, home"><canvas data-act="badge" data-size="452x262" style="aspect-ratio:452/262"></canvas></a><a href="https://timvieira.github.io/#papers">Papers</a><a href="https://timvieira.github.io/blog/" aria-current="true">Blog</a><a href="https://timvieira.github.io/#about">About</a><a href="https://timvieira.github.io/#fun">Fun</a></div></nav>
 
-<div id="main">
-  <div id="content">
-    <div>
-      <article class="hentry" role="article">
-        <header>
-          <h1 class="entry-title">Steering Word Embeddings</h1>
-          <p class="meta">An interactive exploration of word vectors, analogies, and subspace projection.
-            <br><time datetime="2026-11-27T00:00:00" pubdate>Nov 27, 2026</time>
-            <span class="byline author vcard">by <span class="fn"><a href="http://timvieira.github.io/">Tim Vieira</a></span></span>
-          </p>
-        </header>
+<main class="wrap">
+<article class="post">
+  <header class="top">
+    <canvas data-post="Steering Word Embeddings" aria-hidden="true"></canvas>
+    <div class="say">
+      <h1 class="entry-title">Steering Word Embeddings</h1>
+      <p>An interactive exploration of word vectors, analogies, and subspace projection.</p>
+      <p>
+        <time datetime="2026-11-27">November 27, 2026</time>
+        <a href="https://timvieira.github.io/blog/#tag=embeddings">embeddings</a>
+        <a href="https://timvieira.github.io/blog/#tag=linear-algebra">linear-algebra</a>
+        <a href="https://timvieira.github.io/blog/#tag=visualization">visualization</a>
+        <a href="https://timvieira.github.io/blog/#tag=interactive">interactive</a>
+      </p>
+    </div>
+  </header>
         <div class="entry-content">
 
 <span class="margin-note hero-legend">
@@ -536,10 +545,13 @@ scientist
             }
           }
         </script>
-      </article>
-    </div>
-  </div>
-</div><!-- /content /main -->
+</article>
+</main>
+
+<footer><button type="button" class="poke parade" style="margin:0" aria-label="Make the crowd jump"><canvas data-act="parade" data-size="autox120"></canvas></button></footer>
+</div>
+<noscript><style>canvas,footer{display:none!important}</style></noscript>
+<script src="/critters/critters.js"></script>
 
 <script type="module">
 // Cache-bust only under the local dev server, which sends no Cache-Control header.

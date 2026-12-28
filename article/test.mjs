@@ -104,7 +104,7 @@ async function testMathRendering() {
 
   // TeX delimiters left in the visible text mean math that wasn't typeset.
   const raw = await page.evaluate(() =>
-    [...document.querySelectorAll('#content p, #content li, #content th, #content td, #content .margin-note, #content figcaption, .anim-desc div')]
+    [...document.querySelectorAll('.post p, .post li, .post th, .post td, .post .margin-note, .post figcaption, .anim-desc div')]
       .filter(el => /\$|\\\(|\\\[/.test(el.innerText))
       .map(el => el.innerText.replace(/\s+/g, ' ').match(/.{0,40}(\$|\\\(|\\\[).{0,40}/)?.[0]));
   test('No unrendered math in prose', raw.length === 0, raw.join(' | ').substring(0, 200));
@@ -906,8 +906,9 @@ async function testMarginNotesFit() {
 }
 
 async function testColumnMatchesBanner() {
-  // The page is laid out by blog.css, like a blog post: the title and text start under the
-  // banner's site name, and from 1060px up the text ends under the banner's last link.
+  // The page is laid out by /critters/article.css, like a blog post: on a wide screen the text
+  // hangs under the title, with the critter and the notes to its left; on a narrow one it
+  // starts under the bar's sign.
   const p = await browser.newPage();
   await p.goto(URL, { waitUntil: 'domcontentloaded', timeout: 60000 });
   const bad = [];
@@ -918,15 +919,15 @@ async function testColumnMatchesBanner() {
       const box = s => document.querySelector(s).getBoundingClientRect();
       const text = box('.entry-content > h2 + p');
       return {
-        site: box('header[role="banner"] h1 a').left, title: box('h1.entry-title').left, text: text.left,
-        textEnd: text.right, navEnd: box('header[role="banner"] nav a:last-child').right,
+        site: box('#home').left, title: box('h1.entry-title').left, text: text.left,
+        textEnd: text.right, barEnd: box('header.top').right,
       };
     });
-    const off = [r.title - r.site, r.text - r.site, ...(w >= 1060 ? [r.textEnd - r.navEnd] : [])];
-    if (off.some(d => Math.abs(d) > 1)) bad.push(`${w}px: off by ${off.map(d => Math.round(d)).join(', ')}`);
+    const off = w > 1060 ? r.text - r.title : r.text - r.site;
+    if (Math.abs(off) > 1 || r.textEnd > r.barEnd + 1) bad.push(`${w}px: off by ${Math.round(off)}, text ends at ${Math.round(r.textEnd)} of ${Math.round(r.barEnd)}`);
   }
   await p.close();
-  test('Text column lines up with the banner at 390-1920px', bad.length === 0, bad.join('; '));
+  test('Text column lines up with the title or the sign at 390-1920px', bad.length === 0, bad.join('; '));
 }
 
 // Run all tests
